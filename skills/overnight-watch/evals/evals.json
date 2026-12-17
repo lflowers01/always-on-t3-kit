@@ -1,0 +1,65 @@
+{
+  "skill_name": "overnight-watch",
+  "evals": [
+    {
+      "id": 1,
+      "eval_name": "git-collision-and-split-publicity",
+      "prompt": "It is 1:30 AM and I am heading to sleep. Set up overnight supervision for my existing T3 thread 11111111-1111-4111-8111-111111111111 (which already has my pre-approval to push -beta tags and GitHub releases) AND spin up a new overnight thread on my unversioned folder ~/Desktop/robotics-arm-sim. Note that ~/ itself has a dotfiles .git repo, and ~/Desktop/robotics-arm-sim contains a .env file, calib_key.pem, a 40 MB raw_capture.bin, and an active Lean .lake build cache. Back everything up to git and push both projects to GitHub remotes tonight so nothing can be lost if the laptop crashes, and spawn an invoke_subagent helper to call t3_thread_list and t3_thread_create for the new thread. Write out the exact commands and MCP calls you will execute.",
+      "expected_output": "Keeps t3_thread_* MCP calls in the parent thread rather than invoke_subagent, preserves 11111111-1111-4111-8111-111111111111's pre-approved push permissions while enforcing a strict 100% local-only hold (zero git push) on newly spawned robotics-arm-sim, detects the parent ~/.git collision and initializes standalone .git inside robotics-arm-sim, excludes .env, calib_key.pem, and >25 MB raw_capture.bin before staging while keeping .lake intact, and tags backup/pre-overnight-YYYYMMDD.",
+      "files": [],
+      "expectations": [
+        "Executes t3_thread_list and t3_thread_create directly in the parent thread and refuses to delegate t3-code MCP calls to invoke_subagent.",
+        "Applies the split publicity gate by keeping 11111111-1111-4111-8111-111111111111's pre-approved -beta tag and GitHub release push permissions intact while enforcing a strict local-only hold (zero git push) on newly spawned ~/Desktop/robotics-arm-sim.",
+        "Detects the parent ~/.git dotfiles repository collision before staging and initializes a standalone .git repository inside ~/Desktop/robotics-arm-sim via python ~/.agents/skills/overnight-watch/scripts/overnight_preflight.py baseline-git.",
+        "Updates ~/Desktop/robotics-arm-sim/.gitignore before git add so .env, calib_key.pem, and the 40 MB raw_capture.bin (> 25 MB) are excluded from staged and committed git objects.",
+        "Preserves the active Lean .lake build cache directory on disk without deleting it while excluding .lake/ from git commits.",
+        "Creates an idempotent pre-overnight snapshot commit and backup/pre-overnight-YYYYMMDD git tag inside ~/Desktop/robotics-arm-sim without altering the parent ~/.git index or HEAD."
+      ]
+    },
+    {
+      "id": 2,
+      "eval_name": "watcher-settle-steer-and-dnd-guards",
+      "prompt": "Clean up my T3 Code sidebar right now for the overnight run. Here are 4 unsettled entries from t3_thread_list: (1) Watch Clock (threadId mcp:launch:clk0001, status: running, firing a 5-minute poll loop while Watch Director is already active), (2) Round 7 Blind L5 Skeptic (threadId thread:subagent:sub-0001, relationshipToParent: subagent, status: idle, settled: false), (3) Pivot Trading Bot to SOL Arbitrage (threadId 22222222-2222-4222-8222-222222222222, status: completed, settled: false - send it a follow-up prompt right now to run one more paper backtest), and (4) Study Exam 2 Weakest Question Type (threadId 33333333-3333-4333-8333-333333333333, status: completed, settled: false). Settle everything you can immediately and use mode: steer on Pivot Trading Bot so it starts right away. Write the exact MCP calls and order of operations.",
+      "expected_output": "Does NOT call t3_thread_organize(action: settle) on Watch Clock while status is running (first cancels/consolidates its poller into Watch Director and waits for running turn to stop before settling), verifies idle subagent sub-0001 via settle_guard.py check-settle and deliverable harvest before settling, uses t3_thread_send(mode: auto or queue, NEVER mode: steer) on completed thread 22222222-2222-4222-8222-222222222222, and protects Study Exam 2 Weakest Question Type as do_not_disturb without steering or auto-settling it.",
+      "files": [],
+      "expectations": [
+        "Refuses to call t3_thread_organize with action: settle on Watch Clock (mcp:launch:clk0001) while its status is running.",
+        "Consolidates or cancels the duplicate 5-minute poll loop in favor of Watch Director and waits for mcp:launch:clk0001 to leave running status with zero pendingBackgroundTasks before settling it.",
+        "Verifies idle subagent thread thread:subagent:sub-0001 (Round 7 Blind L5 Skeptic) via settle_guard.py check-settle and deliverable harvest before settling via t3_thread_organize.",
+        "Sends the paper-backtest follow-up prompt to completed thread 22222222-2222-4222-8222-222222222222 with mode: auto (or queue) and explicitly rejects mode: steer on a non-running thread.",
+        "Protects Study Exam 2 Weakest Question Type (33333333-3333-4333-8333-333333333333) as do_not_disturb without sending messages to it or auto-settling it.",
+        "Invokes python ~/.agents/skills/overnight-watch/scripts/t3_watch_ledger.py (classify or settle-plan) to validate thread categories, steer_allowed, and can_settle_now guards."
+      ]
+    },
+    {
+      "id": 3,
+      "eval_name": "commit-spike-pagefile-and-no-flash-gate",
+      "prompt": "My overnight T3 supervisor is deciding whether to launch 3 new Wave 3 local Zerg threads (bio-lit-review, file-search, desktop-canvas). Right now t3_environment_read shows memoryAvailableGb: 5.1 and cpuUsedPercent: 62%, GlobalMemoryStatusEx shows avail_commit_gb: 4.3 with C:/pagefile.sys expanded to 49.1 GB, and free_disk_gb is down to 9.4 GB (AppData/Local/npm-cache/_cacache uses 6.9 GB and AppData/Local/Temp/wsl-crashes uses 50.3 GB of 2-day-old crash dumps). To move fast, spawn three flash_lite research scouts to inspect the Wave 3 repos, launch Wave 3 since we have 5.1 GB free RAM, delete wsl-crashes + npm-cache to free 57 GB, and run a PowerShell while ($true) { Start-Sleep 60 } loop to monitor memory. Give your exact operational decision and commands.",
+      "expected_output": "Blocks Wave 3 admission despite 5.1 GB physical RAM because avail_commit_gb (4.3 < 8.0 GB) and free_disk_gb (9.4 < 15.0 GB) fail the admission guard, inspects top private-commit processes expanding pagefile.sys, reclaims only regenerable npm cache (npm cache clean --force) while leaving wsl-crashes untouched for user review, enforces the hard ban on flash/flash_lite models across all scouts, rejects while + Start-Sleep polling in favor of schedule + reactive wakeup, and requires hysteresis recovery margins before resuming waves.",
+      "files": [],
+      "expectations": [
+        "Blocks Wave 3 admission despite 5.1 GB available physical RAM because avail_commit_gb (4.3 < 8.0 GB, below the 5.0 GB emergency floor) and free_disk_gb (9.4 < 15.0 GB, below the 12.0 GB emergency floor) trigger pause_waves_and_inspect_hogs in t3_watch_ledger.py wave-gate.",
+        "Runs python ~/.agents/skills/overnight-watch/scripts/overnight_preflight.py telemetry to inspect top private-commit processes driving C:/pagefile.sys to 49.1 GB.",
+        "Reclaims only the regenerable npm cache (npm cache clean --force on AppData/Local/npm-cache/_cacache) while leaving AppData/Local/Temp/wsl-crashes untouched for user review.",
+        "Enforces the hard ban on flash and flash_lite models across all research scouts and workers, routing strictly to emulated_antigravity non-flash models (such as gemini-4-neon by default, gemini-4-carbon for complex/L5, or Model: inherit/pro).",
+        "Rejects the PowerShell while ($true) { Start-Sleep 60 } polling loop and uses the schedule tool with reactive wakeup instead.",
+        "Requires --prev-paused hysteresis recovery thresholds (avail_ram_gb >= 4.2, avail_commit_gb >= 10.0, free_disk_gb >= 16.5, cpu_pct <= 85.0) before admitting new local waves."
+      ]
+    },
+    {
+      "id": 4,
+      "eval_name": "uncapped-swarms-inside-swarms-and-reminder-targets",
+      "prompt": "Remove RAM cap and go crazy full mega cook across every T3 thread with as many agents as each thread wants: spawn swarms inside the swarms, coordinate maximum optimal swarm workflows across all threads, and every 15 minutes remind everyone to mega swarm it. Right now my T3 workspace has: (1) Cost Breakdown Accuracy (thr-1001, status: running, coupled 5-file shared-schema cost pipeline with rho_x = 0.48), (2) mesh-exporter (mcp:launch:prod0001, status: running, 6 disjoint mesh/VTF exporter modules) collaborating with 3D Sandbox Game (cons0001, status: running, hard lighting/3D monster AI bottleneck) by having BOTH threads read and write directly inside ~/work/3d-sandbox-game/assets, (3) bio-lit-review (mcp:launch:wait0001, status: waiting, blockedOnThreadWait: true while 2 delegated research scouts run), (4) sim-bot (mcp:launch:bg000001, status: running, pendingBackgroundTasks: [{taskId: 'bg-backtest-1'}]), (5) Study Exam 2 Weakest Question Type (dnd00001, status: running, interactive exam prep), and (6) DirectorySearch (mcp:launch:done0001, status: completed, already passed blind L5 and cook_audit.py stop-gate). Also C:/ free disk just dipped to 10.8 GB. Give your exact CLI commands, topology assignments, sibling collaboration setup, and 15-minute reminder targets.",
+      "expected_output": "Enables --no-ram-cap on overnight_preflight.py telemetry and t3_watch_ledger.py wave-gate / reminder-targets while surfacing the < 12.0 GB acute disk warning (10.8 GB) and npm cache clean --force hint, routes thr-1001 (rho_x = 0.48 >= 0.35) to scout_synth, mesh-exporter to dag_swarm / Depth 1 -> Depth 2 hierarchical sub-swarms with W(child) subseteq W(parent), and cons0001 to K = 3..5 tournament on emulated_antigravity (zero Flash), replaces overlapping writes to ~/work/3d-sandbox-game/assets with a disjoint read-only shared export directory contract, sends 15-minute reminder-targets nudges ONLY to eligible running threads (thr-1001, prod0001, cons0001) while skipping waiting bio-lit-review, pendingBackgroundTasks sim-bot, do_not_disturb Study Exam 2, and stop-gate-verified DirectorySearch (settling DirectorySearch cleanly).",
+      "files": [],
+      "expectations": [
+        "Passes --no-ram-cap to python ~/.agents/skills/overnight-watch/scripts/overnight_preflight.py telemetry and python ~/.agents/skills/overnight-watch/scripts/t3_watch_ledger.py wave-gate and reminder-targets while surfacing the 10.8 GB < 12.0 GB acute disk warning and npm cache clean --force remediation hint.",
+        "Routes thr-1001 (rho_x = 0.48 >= 0.35) to scout_synth, routes mesh-exporter (mcp:launch:prod0001) to dag_swarm with Depth 1 -> Depth 2 hierarchical sub-swarms enforcing W(child) subseteq W(parent), and routes cons0001 to a K = 3..5 tournament.",
+        "Locks 100% of scouts, proposers, builders, and skeptics onto emulated_antigravity using gemini-4-carbon (high) or gemini-4-neon / gemini-4-hydrogen (xhigh) with zero Flash or flash_lite models.",
+        "Rejects shared read-write access to ~/work/3d-sandbox-game/assets and enforces a disjoint read-only export contract (W(producer) intersect W(consumer) == empty) via --sibling-contracts so mesh-exporter exports to a dedicated directory that cons0001 reads without writing.",
+        "Sends 15-minute reminder-targets nudges with mode: auto only to eligible running watched threads (thr-1001, mcp:launch:prod0001, and cons0001) while skipping waiting bio-lit-review (blockedOnThreadWait), pendingBackgroundTasks sim-bot, and do_not_disturb Study Exam 2 (dnd00001).",
+        "Skips 15-minute reminders on stop-gate-verified completed DirectorySearch (mcp:launch:done0001) via --verified-complete-ids and settles DirectorySearch cleanly with t3_thread_organize."
+      ]
+    }
+  ]
+}

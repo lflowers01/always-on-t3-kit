@@ -1,0 +1,523 @@
+/* Office Floorplan View — Top-Down 2D Pixel RPG Architectural Theme */
+
+.office-viewport {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  background-color: #000000;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: #ffffff;
+  user-select: none;
+  touch-action: none;
+}
+
+/* Interactive Pan & Zoom Stage */
+.office-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+}
+
+.office-stage.is-panning {
+  cursor: grabbing;
+}
+
+.office-world {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.office-arch-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  pointer-events: none;
+  shape-rendering: crispEdges;
+}
+
+.office-interactive-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Floating Bottom-Left Controls */
+.office-controls {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  background: #09090b;
+  border: 1px solid #34343b;
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.7);
+  pointer-events: auto;
+}
+
+.office-ctrl-btn {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.office-ctrl-btn:hover {
+  background: #1e293b;
+}
+
+.office-ctrl-btn:active {
+  background: #283548;
+}
+
+.office-ctrl-btn.is-text {
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.office-ctrl-sep {
+  width: 1px;
+  height: 16px;
+  background: #243044;
+  margin: 0 2px;
+}
+
+/* Executive Office Interactive Hotspots */
+.office-exec-hit {
+  position: absolute;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 4px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 130ms ease, background 130ms ease, box-shadow 130ms ease;
+  z-index: 5;
+}
+
+.office-exec-hit:hover {
+  background: rgba(245, 224, 96, 0.08);
+  border-color: rgba(245, 224, 96, 0.55);
+}
+
+.office-exec-hit.is-desktop:hover {
+  background: rgba(96, 165, 250, 0.08);
+  border-color: rgba(96, 165, 250, 0.55);
+}
+
+.office-exec-hit.is-selected {
+  background: rgba(245, 224, 96, 0.12);
+  border-color: #f5e060;
+  box-shadow: 0 0 0 2px rgba(245, 224, 96, 0.25), 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.office-exec-hit.is-desktop.is-selected {
+  background: rgba(96, 165, 250, 0.12);
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25), 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.office-exec-hit:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+.office-exec-hit:disabled:hover {
+  background: transparent;
+  border-color: transparent;
+}
+
+.office-exec-avatar-box {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.office-exec-avatar-box .office-sprite-svg,
+.office-exec-avatar-box .office-coordinator-img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, 0.55));
+  pointer-events: none;
+}
+
+.office-exec-tag {
+  margin-top: 26px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: rgba(11, 15, 23, 0.92);
+  border: 1px solid rgba(245, 224, 96, 0.4);
+  color: #fde68a;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.office-exec-hit.is-desktop .office-exec-tag {
+  border-color: rgba(96, 165, 250, 0.42);
+  color: #bfdbfe;
+}
+
+/* Agent Sprites on the Floor */
+.office-agent {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: auto;
+  width: 58px;
+  min-height: 62px;
+  margin: -38px 0 0 -29px;
+  padding: 2px;
+  border: 1.5px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  cursor: pointer;
+  will-change: transform;
+  transition: border-color 120ms ease, background 120ms ease, opacity 160ms ease;
+  z-index: 8;
+}
+
+.office-agent:hover {
+  z-index: 25;
+  background: rgba(17, 24, 39, 0.85);
+  border-color: #64748b;
+}
+
+.office-agent.is-selected {
+  z-index: 28;
+  background: rgba(20, 32, 52, 0.92);
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.35), 0 6px 16px rgba(0, 0, 0, 0.5);
+}
+
+.office-agent.is-subagent {
+  width: 52px;
+  min-height: 56px;
+  margin: -34px 0 0 -26px;
+}
+
+/* Obvious, non-intrusive idle state (opacity ~0.68 + floating ... bubble) */
+.office-agent.is-idle {
+  opacity: 0.68;
+}
+
+.office-agent.is-idle:hover,
+.office-agent.is-idle.is-selected {
+  opacity: 0.98;
+}
+
+.office-agent.is-dimmed {
+  opacity: 0.44;
+}
+
+.office-agent.is-dimmed:hover,
+.office-agent.is-dimmed.is-selected {
+  opacity: 0.92;
+}
+
+.office-sprite-shell {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.office-agent.is-subagent .office-sprite-shell {
+  width: 34px;
+  height: 34px;
+}
+
+.office-sprite-shadow {
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  width: 24px;
+  height: 6px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.52);
+  pointer-events: none;
+}
+
+.office-sprite-svg {
+  position: relative;
+  z-index: 2;
+  width: 38px;
+  height: 38px;
+  image-rendering: pixelated;
+  display: block;
+  transition: transform 80ms linear;
+}
+
+.office-agent.is-subagent .office-sprite-svg {
+  width: 32px;
+  height: 32px;
+}
+
+.office-agent.is-facing-left .office-sprite-svg {
+  transform: scaleX(-1);
+}
+
+/* Subtle floating '...' three-dot bubble above idle agents */
+.office-idle-bubble {
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2.5px;
+  height: 14px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid #334155;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  z-index: 5;
+  pointer-events: none;
+}
+
+.office-idle-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 4px;
+  background: #334155;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.office-agent.is-idle .office-idle-bubble {
+  display: inline-flex;
+}
+
+.office-idle-dot {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #94a3b8;
+  animation: office-idle-pulse 1.8s ease-in-out infinite;
+}
+
+.office-idle-dot:nth-child(2) {
+  animation-delay: 0.25s;
+}
+
+.office-idle-dot:nth-child(3) {
+  animation-delay: 0.5s;
+}
+
+/* Status Cue Badge */
+.office-status-cue {
+  position: absolute;
+  top: -6px;
+  right: -4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 999px;
+  border: 1px solid #090d14;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.office-agent.is-idle .office-status-cue {
+  display: none;
+}
+
+.office-status-cue.status-running {
+  background: #22c55e;
+  color: #052e16;
+}
+
+.office-status-cue.status-waiting {
+  background: #eab308;
+  color: #291800;
+  animation: office-beacon 1.6s ease-in-out infinite;
+}
+
+.office-status-cue.status-completed {
+  background: #60a5fa;
+  color: #06182c;
+}
+
+.office-status-cue.status-failed {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.office-status-cue.status-snoozed,
+.office-status-cue.status-settled {
+  background: #141417;
+  color: #a1a1aa;
+}
+
+/* Nameplate below sprite */
+.office-agent-label {
+  margin-top: 2px;
+  width: max-content;
+  max-width: 108px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(9, 13, 20, 0.94);
+  border: 1px solid #34343b;
+  color: #f8fafc;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.office-agent.is-selected .office-agent-label {
+  border-color: #60a5fa;
+  color: #ffffff;
+}
+
+/* Empty State */
+.office-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 32px 20px;
+  text-align: center;
+  background: rgba(8, 12, 19, 0.82);
+}
+
+.office-empty-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #e6edf3;
+}
+
+.office-empty-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: #94a3b8;
+  max-width: 360px;
+}
+
+/* Printer LED blink inside SVG */
+.office-printer-led {
+  animation: office-led-blink 1.4s steps(2, start) infinite;
+}
+
+@keyframes office-beacon {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.14); opacity: 0.75; }
+}
+
+@keyframes office-idle-pulse {
+  0%, 100% { opacity: 0.35; transform: translateY(0); }
+  50% { opacity: 1; transform: translateY(-1px); }
+}
+
+@keyframes office-led-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .office-status-cue.status-waiting,
+  .office-idle-dot,
+  .office-printer-led {
+    animation: none;
+  }
+  .office-agent,
+  .office-world {
+    will-change: auto;
+  }
+}
+
+@media (max-width: 768px) {
+  .office-controls {
+    left: 10px;
+    bottom: 10px;
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .office-ctrl-btn {
+    min-width: 44px;
+    height: 44px;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+
+  .office-ctrl-btn.is-text {
+    font-size: 12.5px;
+  }
+}

@@ -1,0 +1,98 @@
+[
+  {
+    "query": "im heading to bed around 1am, turn on overnight watch for all my open t3 threads across ~/Desktop and ~/work, keep thr-1001 and thr-1002 moving, and have a clean morning handoff table ready when i wake up at 8:30",
+    "should_trigger": true
+  },
+  {
+    "query": "Activate watch night mode on my T3 Code workspace: baseline git backups on every active project folder first (watch out for my dotfiles ~/.git in home), then supervise the running threads overnight without pushing any newly spawned local waves to GitHub.",
+    "should_trigger": true
+  },
+  {
+    "query": "my t3 sidebar is a disaster right now with 30+ unsettled subagent runs and three duplicate Watch Clock pollers fighting Watch Director. settle the finished junk, consolidate the watchers into one schedule, and leave my Study Exam 2 thread alone.",
+    "should_trigger": true
+  },
+  {
+    "query": "Can you act as an overnight supervisor for my T3 chats tonight? Laptop only has 32 GB RAM and pagefile commit spiked to 48 GB earlier when Lean lake builds overlapped, so gate new local Zerg waves on commit charge and free disk.",
+    "should_trigger": true
+  },
+  {
+    "query": "babysit all my chats overnight in t3 code while i sleep - check stalled turns every 20 min, nudge completed priority threads with auto mode, and do not touch any pinned threads or LMS study sessions",
+    "should_trigger": true
+  },
+  {
+    "query": "Before kicking off tonight's unattended multi-project T3 run across ~/projects/lean-kernel, ~/projects/sol-arb, and ~/Desktop/cad-viewer, run preflight telemetry, check for parent .git collisions and >25 MB blobs or .env files, tag pre-overnight git snapshots, and set up the wave admission ledger.",
+    "should_trigger": true
+  },
+  {
+    "query": "settle unneeded chats and consolidate watchers across allProjects in T3 right now, then keep supervising the remaining active work threads until morning with hysteresis pause if available commit drops under 8 GB.",
+    "should_trigger": true
+  },
+  {
+    "query": "I'm stepping away for 7 hours to sleep. Monitor my T3 threads overnight, keep local ZERG Mega Cook waves strictly local-only while preserving existing release permissions on my main release repo thread, and write a morning status table with exact thread and RAM metrics.",
+    "should_trigger": true
+  },
+  {
+    "query": "run an overnight t3 supervision pass: audit which workspace repos lack a standalone .git or have dirty trees, snapshot them safely without nuking .lake caches, drain running redundant clock threads before settling, and pace Wave 2 local threads.",
+    "should_trigger": true
+  },
+  {
+    "query": "hey set up overnight watch for my t3 session tonight. make sure t3_thread_list and t3_thread_send stay in the parent coordinator, pause wave admission if C: free disk dips below 15 GB, and summarize every thread's progress for tomorrow morning.",
+    "should_trigger": true
+  },
+  {
+    "query": "remove ram cap go crazy full mega cook every thread as many agents as it wants across my T3 workspace tonight, spawn swarms inside the swarms and every 15 minutes remind everyone to mega swarm it while skipping waiting or finished chats",
+    "should_trigger": true
+  },
+  {
+    "query": "coordinate maximum optimal swarm workflows across all threads in T3 Code overnight, keep mesh-exporter and my 3d-sandbox-game repo on a disjoint read-only export directory, and send 15-minute topology reminders only to active running work threads",
+    "should_trigger": true
+  },
+  {
+    "query": "Please watch pull request https://github.com/acme-robotics/plasma-router/pull/418 overnight until the Windows CI matrix and codeowner review finish, then merge it cleanly with squash if all checks turn green.",
+    "should_trigger": false
+  },
+  {
+    "query": "Set a one-time timer for 45 minutes from now to remind me to take my laundry out of the dryer and check whether the pytest benchmark in ~/work/fast-fft finished writing results.json.",
+    "should_trigger": false
+  },
+  {
+    "query": "I have my MATH 201 differential equations exam tomorrow morning at 8 AM and I'm pulling a late night studying. Pull the sample exams and learning objectives from Canvas and build me a local practice quiz and flashcard study website.",
+    "should_trigger": false
+  },
+  {
+    "query": "full zerg cook mode: refactor the parser, AST typechecker, and bytecode emitter inside ~/work/mini-rust-compiler so span diagnostics are zero-copy, and run the cargo test suite until all 140 tests pass.",
+    "should_trigger": false
+  },
+  {
+    "query": "audit ~/work/telemetry-ingestor for over-engineering and bloat - give me a one-line-per-finding ponytail report of dead abstractions, custom wrappers we can replace with Python stdlib, and unused dependencies we can delete.",
+    "should_trigger": false
+  },
+  {
+    "query": "Read the conversation transcript in <appDataDir>/brain/99999999-9999-4999-8999-999999999999/.system_generated/logs/transcript.jsonl and tell me why the research subagent failed on line 84.",
+    "should_trigger": false
+  },
+  {
+    "query": "Write a systemd service unit and bash healthcheck script on our Ubuntu staging box that restarts the FastAPI uvicorn worker if RSS memory exceeds 4 GB at night and posts an alert to Slack.",
+    "should_trigger": false
+  },
+  {
+    "query": "Can you rename this current Antigravity conversation to 'Lean 4 Ring Homomorphism Scratch' and star and pin it using the local conversations HTTP API?",
+    "should_trigger": false
+  },
+  {
+    "query": "My Playwright e2e test in ~/work/checkout-ui/tests/cart.spec.ts keeps timing out because someone hardcoded page.waitForTimeout(5000) in a loop. Debug the race condition and replace the sleep with proper locator assertions.",
+    "should_trigger": false
+  },
+  {
+    "query": "Initialize git in ~/work/hw4-signals, add a standard Python .gitignore for __pycache__ and .venv, make an initial commit on main, and push it to my new private repo https://github.com/example-user/hw4-signals.git.",
+    "should_trigger": false
+  },
+  {
+    "query": "Write a run_workflow Python script inside ~/work/go-orderbook that fans out parallel refactor agents across all nine internal Go packages to thread context.Context through order matching, then runs go test -race ./... in one repo.",
+    "should_trigger": false
+  },
+  {
+    "query": "Run a 4-candidate isolated worktree tournament on ~/work/simd-csv-parser to speed up quoted-field scanning, benchmark throughput with hyperfine on fixtures/nyse_ticks.csv, and keep the fastest candidate passing all unit tests.",
+    "should_trigger": false
+  }
+]

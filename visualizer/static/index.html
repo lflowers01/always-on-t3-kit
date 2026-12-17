@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="dark">
+  <title>Agent Tree</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/office.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="topbar" role="banner">
+      <div class="topbar-left">
+        <div class="brand" aria-label="Agent Tree">
+          <svg class="brand-mark" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="3.5" r="2.25" stroke="currentColor" stroke-width="1.5"/>
+            <circle cx="4.25" cy="15.5" r="2" stroke="currentColor" stroke-width="1.5"/>
+            <circle cx="15.75" cy="15.5" r="2" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M10 5.75V9.5M10 9.5C10 11.5 4.25 10.5 4.25 13.5M10 9.5C10 11.5 15.75 10.5 15.75 13.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          <span class="brand-title">Agent Tree</span>
+        </div>
+
+        <nav id="machine-tabs" class="machine-tabs hidden" role="tablist" aria-label="Machine selector"></nav>
+      </div>
+
+      <div class="topbar-right">
+        <div id="host-badge" class="host-badge hidden" title="Watchdog host resource status">
+          <span class="host-badge-dot" aria-hidden="true"></span>
+          <span id="host-badge-text"></span>
+        </div>
+
+        <div id="sse-pill" class="sse-pill is-connecting" role="status" aria-live="polite">
+          <span class="sse-dot" aria-hidden="true"></span>
+          <span id="sse-pill-text">Connecting</span>
+        </div>
+
+        <div class="view-toggle" role="group" aria-label="View mode">
+          <button type="button" class="view-btn is-active" data-view="tree" aria-pressed="true">Tree</button>
+          <button type="button" class="view-btn" data-view="graph" aria-pressed="false">Graph</button>
+          <button type="button" class="view-btn" data-view="office" aria-pressed="false">Office</button>
+        </div>
+
+        <button type="button" id="mobile-filters-btn" class="mobile-filters-btn" aria-expanded="false" aria-controls="filter-bar">
+          Filters
+        </button>
+      </div>
+    </header>
+
+    <section id="filter-bar" class="filter-bar" aria-label="Filters and project legend">
+      <div class="filter-row">
+        <div class="search-box">
+          <svg class="search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="7" cy="7" r="4.75" stroke="currentColor" stroke-width="1.4"/>
+            <path d="M10.75 10.75L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+          </svg>
+          <input id="search-input" class="search-input" type="search" placeholder="Filter title, model, project, ID..." autocomplete="off" spellcheck="false" aria-label="Search nodes">
+          <kbd id="search-kbd" class="search-kbd" aria-hidden="true">/</kbd>
+          <button type="button" id="search-clear" class="search-clear hidden" aria-label="Clear search">&times;</button>
+        </div>
+
+        <div id="status-pills" class="status-pills" role="group" aria-label="Filter by status"></div>
+
+        <div class="visibility-toggles" role="group" aria-label="Visibility options">
+          <label class="toggle-chip">
+            <input type="checkbox" id="toggle-settled">
+            <span>Settled</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="toggle-snoozed">
+            <span>Snoozed</span>
+          </label>
+          <label class="toggle-chip">
+            <input type="checkbox" id="toggle-archived">
+            <span>Archived</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="project-legend" class="project-legend" role="group" aria-label="Project color legend"></div>
+    </section>
+
+    <div id="offline-banner" class="offline-banner hidden" role="status" aria-live="polite">
+      <span class="offline-banner-dot" aria-hidden="true"></span>
+      <span id="offline-banner-text"></span>
+    </div>
+
+    <main class="stage">
+      <div id="graph-viewport" class="graph-viewport" tabindex="0" aria-label="Agent hierarchy graph">
+        <svg id="graph-svg" class="graph-svg" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <filter id="node-glow" x="-25%" y="-25%" width="150%" height="150%">
+              <feGaussianBlur stdDeviation="3" result="blur"/>
+              <feMerge>
+                <feMergeNode in="blur"/>
+                <feMergeNode in="SourceGraphic"/>
+              </feMerge>
+            </filter>
+          </defs>
+          <g id="graph-world">
+            <g id="edges-layer"></g>
+            <g id="nodes-layer"></g>
+          </g>
+        </svg>
+
+        <div id="empty-state" class="empty-state hidden">
+          <p id="empty-state-title" class="empty-state-title">No visible nodes</p>
+          <p id="empty-state-sub" class="empty-state-sub">Adjust active filters or search query to view the agent tree.</p>
+          <button type="button" id="reset-filters-btn" class="btn-secondary">Reset filters</button>
+        </div>
+
+        <div id="canvas-controls" class="canvas-controls" role="toolbar" aria-label="Graph controls">
+          <button type="button" id="btn-zoom-in" class="ctrl-btn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+          <button type="button" id="btn-zoom-out" class="ctrl-btn" title="Zoom out (-)" aria-label="Zoom out">&minus;</button>
+          <span class="ctrl-sep" aria-hidden="true"></span>
+          <button type="button" id="btn-fit" class="ctrl-btn ctrl-btn-text" title="Fit graph to viewport (F)">Fit</button>
+          <button type="button" id="btn-center-root" class="ctrl-btn ctrl-btn-text" title="Center on root (R)">Root</button>
+          <button type="button" id="btn-collapse-all" class="ctrl-btn ctrl-btn-text" title="Collapse or expand all subtrees">Collapse</button>
+          <button type="button" id="btn-tree-orient" class="ctrl-btn ctrl-btn-text" title="Toggle Vertical / Horizontal Tree layout" aria-pressed="false">Vertical</button>
+        </div>
+      </div>
+
+      <div id="office-viewport" class="office-viewport hidden" aria-label="Office floorplan view"></div>
+
+      <div id="hover-tooltip" class="hover-tooltip hidden" role="tooltip"></div>
+
+      <aside id="inspector" class="inspector is-closed" aria-label="Node inspector">
+        <div class="inspector-header">
+          <div class="inspector-badges" id="inspector-badges"></div>
+          <button type="button" id="inspector-close" class="inspector-close" aria-label="Close inspector">&times;</button>
+        </div>
+        <div class="inspector-body" id="inspector-body"></div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="/static/office.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

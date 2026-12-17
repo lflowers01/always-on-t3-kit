@@ -1,0 +1,5 @@
+interface:
+  display_name: "ZERG"
+  short_description: "Run parallel emulated_antigravity waves, 5-way topologies, and max_depth 2..5 sub-swarms"
+  default_prompt: "Use $zerg to coordinate parallel emulated_antigravity worker waves (gemini-4-carbon high or neon/hydrogen xhigh, never flash), routing via 5-way AST coupling to scout_synth, dag_swarm, tournament, synthesis_studio, or run_workflow with clean-room deliverable verification."
+  allow_implicit_invocation: true

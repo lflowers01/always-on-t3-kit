@@ -1,0 +1,16 @@
+{
+  "memory-cap-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -I -B \"{{WORKSPACE_ROOT}}/.agents/check_memory_cap.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,5 @@
+interface:
+  display_name: "Relentless Goal"
+  short_description: "Drive any goal to proven quality with ZERG waves, domain CLI gates, and exhaustion loops"
+  default_prompt: "Use $relentless-goal to drive this objective to verified completion, prioritizing output quality over speed, escalating to parallel ZERG waves or candidate tournaments on emulated_antigravity, running domain CLI gates, and executing two-sided skeptic passes until zero credible improvements remain."
+  allow_implicit_invocation: true

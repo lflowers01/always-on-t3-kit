@@ -1,0 +1,82 @@
+[
+  {
+    "query": "Redesign src/pages/SettingsPage.tsx so it stops wrapping every preference in a shadowed rounded card with 4 colored pills and a modal just to rename the workspace.",
+    "should_trigger": true
+  },
+  {
+    "query": "Build a minimal local monitor dashboard in web/src/App.tsx for 390px mobile and 1440px desktop without fake KPI stat cards, glassmorphism blur, or gradient chrome.",
+    "should_trigger": true
+  },
+  {
+    "query": "Our admin app has a left sidebar, top navbar, sub-tabs, breadcrumbs, and 4 summary cards above a cramped 5-row table in BillingView.tsx. Simplify the layout so the table owns the screen.",
+    "should_trigger": true
+  },
+  {
+    "query": "Clean up src/components/OnboardingWizard.tsx. Right now it forces users through a 4-step wizard with neon glow buttons just to collect 5 profile inputs.",
+    "should_trigger": true
+  },
+  {
+    "query": "Fix the clutter on our mobile checkout screen (CheckoutMobile.tsx) at 390x844: the sticky header and sticky footer eat half the viewport and the tap buttons are cramped.",
+    "should_trigger": true
+  },
+  {
+    "query": "Use ponytail ux mode while building AccountList.tsx so we stick to flat rows, clean typography, and inline editing instead of AI-slop card grids and badge spam.",
+    "should_trigger": true
+  },
+  {
+    "query": "Audit src/components/ProjectHeader.tsx and TaskTable.tsx for UI bloat and tell me what decorative chrome, redundant toolbars, or unnecessary wrappers we can cut.",
+    "should_trigger": true
+  },
+  {
+    "query": "This Tailwind settings drawer looks way too busy with tracked all-caps eyebrows above every heading, an icon on every label, and nested cards inside cards. Strip it down.",
+    "should_trigger": true
+  },
+  {
+    "query": "Review our new alert triage screen in TriageBoard.tsx in read-only mode and list every UI element that does not earn its pixels without modifying files yet.",
+    "should_trigger": true
+  },
+  {
+    "query": "Can you declutter the filter bar and row actions in UsersTable.tsx? Every row has 6 inline icon buttons and 3 status chips and it breaks on phones.",
+    "should_trigger": true
+  },
+  {
+    "query": "Design an expressive, editorial, maximalist launch showcase site for an indie synth album with bold full-bleed artwork, kinetic display typography, and dramatic scroll reveals.",
+    "should_trigger": false
+  },
+  {
+    "query": "Run node grade.mjs .claude/hillclimb/main v2 --reps 2 and node compare.mjs .claude/hillclimb/main to score our existing screenshots and report train/test deltas only.",
+    "should_trigger": false
+  },
+  {
+    "query": "Rewrite the error messages and empty-state copy in src/copy/errors.ts so they sound direct and actionable without changing any layout, CSS, or component structure.",
+    "should_trigger": false
+  },
+  {
+    "query": "Fix the race condition in src/components/UserForm.tsx where rapid clicks on Save fire duplicate POST /api/users requests and overwrite the optimistic state.",
+    "should_trigger": false
+  },
+  {
+    "query": "Clean up the TypeScript generics and replace any types in src/components/DataTable.tsx without changing rendered markup or styles.",
+    "should_trigger": false
+  },
+  {
+    "query": "Add a smooth spring transition and staggered entrance animation to our already-minimal gallery page using impeccable animate.",
+    "should_trigger": false
+  },
+  {
+    "query": "Refactor api/routes/orders.py to delete the over-engineered AbstractOrderRepository wrapper and query sqlite3 directly.",
+    "should_trigger": false
+  },
+  {
+    "query": "Format the terminal output of scripts/deploy_status.py into clean aligned ANSI columns for our bash CLI tool.",
+    "should_trigger": false
+  },
+  {
+    "query": "Write a Playwright test in tests/auth.spec.ts that verifies POST /api/login returns HTTP 200 and sets the HttpOnly session cookie.",
+    "should_trigger": false
+  },
+  {
+    "query": "Shorten this cold email to an engineering manager at Stripe so it sounds plain, grounded, and under 120 words.",
+    "should_trigger": false
+  }
+]

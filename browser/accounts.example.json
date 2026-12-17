@@ -1,0 +1,65 @@
+{
+  "accounts": [
+    {
+      "name": "google",
+      "url": "https://myaccount.google.com/",
+      "signed_out_url_patterns": [
+        "accounts.google.com/v3/signin",
+        "accounts.google.com/ServiceLogin",
+        "accounts.google.com/InteractiveLogin"
+      ],
+      "signed_in_url_patterns": [
+        "myaccount.google.com"
+      ],
+      "signed_out_text_patterns": [
+        "sign in",
+        "choose an account"
+      ],
+      "signed_in_text_patterns": [
+        "welcome,",
+        "manage your google account",
+        "personal info",
+        "data & privacy"
+      ]
+    },
+    {
+      "name": "github",
+      "url": "https://github.com/settings/profile",
+      "signed_out_url_patterns": [
+        "github.com/login",
+        "github.com/session"
+      ],
+      "signed_in_url_patterns": [
+        "github.com/settings/profile"
+      ],
+      "signed_out_text_patterns": [
+        "sign in to github"
+      ],
+      "signed_in_text_patterns": [
+        "public profile",
+        "update profile"
+      ]
+    },
+    {
+      "name": "linkedin",
+      "url": "https://www.linkedin.com/feed/",
+      "signed_out_url_patterns": [
+        "linkedin.com/login",
+        "linkedin.com/uas/login",
+        "linkedin.com/authwall"
+      ],
+      "signed_in_url_patterns": [
+        "linkedin.com/feed"
+      ],
+      "signed_out_text_patterns": [
+        "join linkedin",
+        "sign in"
+      ],
+      "signed_in_text_patterns": [
+        "start a post",
+        "my network",
+        "messaging"
+      ]
+    }
+  ]
+}

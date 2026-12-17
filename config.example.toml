@@ -1,0 +1,71 @@
+# Always-On T3 Kit configuration template.
+# Copy to ~/.always-on-t3/config.toml (or run setup.ps1 to generate it).
+
+[kit]
+# "always-on-server" (headless T3 server + watchdog + firewall) or "desktop-app"
+mode = "always-on-server"
+operator_name = "Operator"
+operator_handle = "operator"
+host_name = "my-t3-host"
+workspace_root = "~/work"
+kit_root = "~/always-on-t3-kit"
+
+[t3]
+data_dir = "~/.t3/userdata"
+state_db = "~/.t3/userdata/statev2.sqlite"
+env_id_path = "~/.t3/userdata/environment-id"
+server_url = "http://127.0.0.1:3773"
+server_port = 3773
+runner_cmd = "~/.t3/bin/run-t3-server.cmd"
+server_task_name = "AlwaysOnT3-Server"
+watchdog_task_name = "AlwaysOnT3-Watchdog"
+ui_retire_task_name = "AlwaysOnT3-UiIdleRetire"
+# Optional: T3 thread ID for automated battery wind-down alerts
+alert_thread_id = ""
+
+[connector]
+# Existing emulated-antigravity (gemproxy) installation (not bundled).
+provider_name = "emulated_antigravity"
+gemproxy_url = "http://127.0.0.1:48765"
+gemproxy_fast_url = ""
+install_dir = "~/AppData/Local/EmulatedAntigravity"
+
+[notifications]
+# Optional local or Tailscale ntfy endpoint (leave blank to disable).
+ntfy_url = ""
+
+[network]
+# Optional Tailscale IPv4 or MagicDNS hostname for this machine.
+tailscale_ip = ""
+magic_dns = ""
+
+[peer]
+# Optional secondary machine for tar-over-SSH sync or remote visualizer polling.
+name = ""
+host = ""
+user = ""
+ssh_key = ""
+remote_sync_root = ""
+remote_state_db = ""
+remote_env_id_path = ""
+
+[browser]
+enabled = false
+cdp_port = 9222
+root_dir = ""
+
+[visualizer]
+enabled = true
+port = 8448
+task_name = "AlwaysOnT3-Visualizer"
+master_root_thread_id = ""
+
+[guards]
+# Regex patterns (case-insensitive) for thread titles that must never be auto-settled.
+protected_title_patterns = [
+  "do not disturb",
+  "do_not_disturb",
+  "pinned",
+]
+# Extra paths to monitor for free disk space.
+extra_disk_paths = []

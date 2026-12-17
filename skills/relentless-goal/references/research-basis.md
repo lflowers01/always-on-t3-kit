@@ -1,0 +1,9 @@
+# Research basis (v3.10)
+
+Updated 2026-12-15. Primary sources grounding `relentless-goal` and `zerg` v3.10:
+
+1. **Long-horizon state and receipt gates** ([Anthropic 2025](https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents), [2026](https://www.anthropic.com/engineering/harness-design-long-running-apps)): Durable `goal.json` state, `user_directives` + `request_ledger` (`P0..P2`), `checkpoint-deliverable`, and `.gate_receipts.json` stop `0B` wipeouts.
+2. **Mandatory `>=1%` `L0` grounding and local tool pairing**: Running `l0-plan` whenever web search, papers, prior art, or references have a `>=1%` chance of helping locks inspected `prior_art_refs` on disk before `L1`. Pairing locally installed skills and MCPs once at `L0` skips external fetches and per-turn deliberation.
+3. **Uncapped AST-routed swarms and `<SUBAGENT-STOP>` briefs** ([rocklambros/zerg](https://github.com/rocklambros/zerg)): Disk-measured AST coupling (`route-plan`), disjoint ownership across `Depth 0..N` with zero depth or node caps, `<450`-token briefs (`compile-brief`), `harvest-wave`, and `orphans` checks prevent merge drift.
+4. **Multi-model tournaments and calibrated stopping** (AlphaEvolve / test-time compute): Locking `immutable_harness_files` before `K >= 3` isolated `worktree` candidates (uncapped `K`, `>= 2` non-Flash models) and `tournament-fuse` captures real gains; stopping at `0` defects and `<1%` marginal gain avoids super-overcooking.
+5. **Two-sided oracles and blinded synthesis** ([LangGraph](https://docs.langchain.com/oss/python/langgraph/persistence), [Temporal](https://docs.temporal.io/encyclopedia/retry-policies)): Two-sided `mutation-check` and `verify-l5-probes`, clean-room `verify-deliverable`, `render-table` / `check-table-parity`, `check-contrast`, and `blind-drafts` prevent proxy gaming.

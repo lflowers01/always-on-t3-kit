@@ -1,0 +1,5 @@
+interface:
+  display_name: "Overnight Watch"
+  short_description: "Unattended multi-thread T3 supervision, safe settle gating, and deterministic morning handoff"
+  default_prompt: "Use $overnight-watch to supervise active T3 threads, enforce safe-settle and resource gates, and produce the deterministic morning handoff report."
+  allow_implicit_invocation: true
