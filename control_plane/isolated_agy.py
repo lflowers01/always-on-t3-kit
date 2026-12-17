@@ -47,7 +47,7 @@ from control_plane.sandbox_run import (  # noqa: E402
 )
 
 ALLOWED_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost"})
-_CMD_WRAPPER_META_RE = re.compile(r'[&|<>%"\r\n]')
+_CMD_WRAPPER_META_RE = re.compile(r'[&|<>%"\r\n^!]')
 
 # Exact filenames / globs always blocked from isolated access.
 BLOCKED_FILE_PATTERNS = (
@@ -494,7 +494,18 @@ def _spawn_in_job_windows(
     si.hStdError = h_err
     pi = _ProcessInfo()
 
-    cmdline = subprocess.list2cmdline(list(cmd))
+    if isinstance(cmd, str):
+        cmdline = cmd
+    elif (
+        len(cmd) >= 4
+        and str(cmd[1]).lower() == "/d"
+        and str(cmd[2]).lower() == "/s"
+        and str(cmd[3]).lower() == "/c"
+    ):
+        quoted = " ".join(f'"{tok}"' for tok in cmd[4:])
+        cmdline = f'"{cmd[0]}" /d /s /c "{quoted}"'
+    else:
+        cmdline = subprocess.list2cmdline(list(cmd))
     cmdline_buf = ctypes.create_unicode_buffer(cmdline)
     env_block = _build_windows_env_block(env)
     flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT
@@ -635,7 +646,7 @@ def run_isolated_agy(
                 for tok in (str(agy_path), *rewritten_args):
                     if _CMD_WRAPPER_META_RE.search(tok):
                         raise ValueError(f"Unsafe cmd.exe metacharacter in argument for .cmd wrapper: {tok!r}")
-                cmd = [os.environ.get("ComSpec", "cmd.exe"), "/d", "/c", str(agy_path), *rewritten_args]
+                cmd = [os.environ.get("ComSpec", "cmd.exe"), "/d", "/s", "/c", str(agy_path), *rewritten_args]
         else:
             cmd = [str(agy_path), *rewritten_args]
 

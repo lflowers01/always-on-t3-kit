@@ -35,7 +35,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from control_plane.kit_config import KitConfig, expand_path, load_config  # noqa: E402
+from control_plane.kit_config import KitConfig, expand_path, extract_config_arg, load_config  # noqa: E402
 from control_plane import desktop_sync as _desktop_sync  # noqa: E402
 from control_plane import fleet_ctl as _fleet_ctl  # noqa: E402
 from control_plane.engine import boss_engine as _boss_engine  # noqa: E402
@@ -1737,17 +1737,7 @@ _FLEET_CMDS = frozenset({"fleet", "schedules", "check-settle", "notify"})
 
 
 def _extract_config_arg(argv_list: Sequence[str]) -> str | None:
-    i = 0
-    while i < len(argv_list):
-        tok = argv_list[i]
-        if tok == "--":
-            break
-        if tok == "--config" and i + 1 < len(argv_list):
-            return argv_list[i + 1]
-        if tok.startswith("--config="):
-            return tok.split("=", 1)[1]
-        i += 1
-    return None
+    return extract_config_arg(argv_list)
 
 
 def _dispatch_barrel(argv_list: list[str], cfg: KitConfig) -> int | None:
@@ -1765,13 +1755,10 @@ def _dispatch_barrel(argv_list: list[str], cfg: KitConfig) -> int | None:
             skip_indices.add(i)
             i += 1
             continue
-        if tok == "--config":
+        if tok == "--config" and i + 1 < len(argv_list):
             skip_indices.add(i)
-            if i + 1 < len(argv_list):
-                skip_indices.add(i + 1)
-                i += 2
-            else:
-                i += 1
+            skip_indices.add(i + 1)
+            i += 2
             continue
         if tok.startswith("--config="):
             skip_indices.add(i)

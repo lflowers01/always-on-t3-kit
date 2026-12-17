@@ -766,70 +766,119 @@ class TestStage7ControlPlaneFixes(unittest.TestCase):
                         battery_guard.send_t3_wind_down("hello & calc", "thread-1")
 
     def test_boss_ctl_barrel_end_to_end_leading_and_trailing_config(self) -> None:
+        import http.server
         import io
+        import threading
         from contextlib import redirect_stdout
 
-        with tempfile.TemporaryDirectory() as td:
-            tmp = Path(td)
-            ws = tmp / "ws"
-            ws.mkdir()
-            kit = tmp / "kit"
-            kit.mkdir()
-            t3_db = tmp / "custom_t3.sqlite"
-            sconn = sqlite3.connect(str(t3_db))
-            sconn.executescript(
-                """
-                CREATE TABLE projection_projects (project_id TEXT PRIMARY KEY, title TEXT, workspace_root TEXT, deleted_at TEXT);
-                CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT PRIMARY KEY, project_id TEXT, title TEXT, archived_at TEXT, deleted_at TEXT, updated_at TEXT, payload_json TEXT);
-                CREATE TABLE orchestration_v2_projection_runs (run_id TEXT PRIMARY KEY, thread_id TEXT, ordinal INTEGER, provider TEXT, status TEXT, requested_at TEXT, completed_at TEXT, last_error TEXT);
-                CREATE TABLE orchestration_v2_projection_subagents (subagent_id TEXT PRIMARY KEY, thread_id TEXT, status TEXT, completed_at TEXT);
-                """
-            )
-            sconn.execute("INSERT INTO projection_projects VALUES ('p1', 'CustomProj', ?, NULL)", (str(ws),))
-            sconn.execute("INSERT INTO orchestration_v2_projection_threads VALUES ('t-custom', 'p1', 'Custom Thread', NULL, NULL, '2026-01-01T00:00:00Z', '{}')")
-            sconn.execute("INSERT INTO orchestration_v2_projection_runs VALUES ('r1', 't-custom', 1, 'emulated_antigravity', 'completed', '2026-01-01T00:00:00Z', '2026-01-01T00:01:00Z', '')")
-            sconn.commit()
-            sconn.close()
+        class _HealthHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                body = b'{"status":"ready"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
 
-            cfg_file = tmp / "custom.toml"
-            cfg_file.write_text(
-                f'[kit]\nhost_name = "custom-barrel-host"\nworkspace_root = "{ws.as_posix()}"\nkit_root = "{kit.as_posix()}"\n\n[t3]\nstate_db = "{t3_db.as_posix()}"\n',
-                encoding="utf-8",
-            )
+            def log_message(self, format: str, *args: object) -> None:
+                return
 
-            # Leading --config on fleet
-            buf1 = io.StringIO()
-            with redirect_stdout(buf1):
-                rc1 = boss_ctl.main(["--config", str(cfg_file), "--json", "fleet"])
-            self.assertEqual(rc1, 0)
-            self.assertIn("t-custom", buf1.getvalue())
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _HealthHandler)
+        srv_thread = threading.Thread(target=srv.serve_forever, daemon=True)
+        srv_thread.start()
+        try:
+            health_base = f"http://127.0.0.1:{srv.server_address[1]}"
+            clean_env = {
+                k: v
+                for k, v in os.environ.items()
+                if k != "GEMPROXY_URL" and not k.startswith("T3_KIT_")
+            }
+            with tempfile.TemporaryDirectory() as td, mock.patch.dict(os.environ, clean_env, clear=True):
+                tmp = Path(td)
+                ws = tmp / "ws"
+                ws.mkdir()
+                kit = tmp / "kit"
+                kit.mkdir()
+                t3_db = tmp / "custom_t3.sqlite"
+                sconn = sqlite3.connect(str(t3_db))
+                sconn.executescript(
+                    """
+                    CREATE TABLE projection_projects (project_id TEXT PRIMARY KEY, title TEXT, workspace_root TEXT, deleted_at TEXT);
+                    CREATE TABLE orchestration_v2_projection_threads (thread_id TEXT PRIMARY KEY, project_id TEXT, title TEXT, archived_at TEXT, deleted_at TEXT, updated_at TEXT, payload_json TEXT);
+                    CREATE TABLE orchestration_v2_projection_runs (run_id TEXT PRIMARY KEY, thread_id TEXT, ordinal INTEGER, provider TEXT, status TEXT, requested_at TEXT, completed_at TEXT, last_error TEXT);
+                    CREATE TABLE orchestration_v2_projection_subagents (subagent_id TEXT PRIMARY KEY, thread_id TEXT, status TEXT, completed_at TEXT);
+                    """
+                )
+                sconn.execute("INSERT INTO projection_projects VALUES ('p1', 'CustomProj', ?, NULL)", (str(ws),))
+                sconn.execute("INSERT INTO orchestration_v2_projection_threads VALUES ('t-custom', 'p1', 'Custom Thread', NULL, NULL, '2026-01-01T00:00:00Z', '{}')")
+                sconn.execute("INSERT INTO orchestration_v2_projection_runs VALUES ('r1', 't-custom', 1, 'emulated_antigravity', 'completed', '2026-01-01T00:00:00Z', '2026-01-01T00:01:00Z', '')")
+                sconn.commit()
+                sconn.close()
 
-            # Trailing --config on check-settle
-            buf2 = io.StringIO()
-            with redirect_stdout(buf2):
-                rc2 = boss_ctl.main(["check-settle", "t-custom", "--config", str(cfg_file), "--json"])
-            self.assertIn(rc2, (0, 1))
-            self.assertIn("t-custom", buf2.getvalue())
+                cfg_file = tmp / "custom.toml"
+                cfg_file.write_text(
+                    f'[kit]\nhost_name = "custom-barrel-host"\nworkspace_root = "{ws.as_posix()}"\nkit_root = "{kit.as_posix()}"\n\n[t3]\nstate_db = "{t3_db.as_posix()}"\n\n[connector]\ngemproxy_url = "{health_base}"\n',
+                    encoding="utf-8",
+                )
 
-            # Trailing --config on goal next + checkpoint block list
-            buf3 = io.StringIO()
-            with redirect_stdout(buf3):
-                rc3 = boss_ctl.main(["goal", "next", "--config", str(cfg_file), "--json"])
-            self.assertEqual(rc3, 0)
-            self.assertTrue((kit / "runtime" / "boss_state.sqlite3").is_file())
+                # Leading --config on fleet
+                buf1 = io.StringIO()
+                with redirect_stdout(buf1):
+                    rc1 = boss_ctl.main(["--config", str(cfg_file), "--json", "fleet"])
+                self.assertEqual(rc1, 0)
+                self.assertIn("t-custom", buf1.getvalue())
 
-            buf4 = io.StringIO()
-            with redirect_stdout(buf4):
-                rc4 = boss_ctl.main(["checkpoint", "block", "list", "--config", str(cfg_file), "--json"])
-            self.assertEqual(rc4, 0)
-            self.assertIn("custom-barrel-host", buf4.getvalue())
+                # Trailing --config on check-settle (100% deterministic via ephemeral /health server)
+                buf2 = io.StringIO()
+                with redirect_stdout(buf2):
+                    rc2 = boss_ctl.main(["check-settle", "t-custom", "--config", str(cfg_file), "--json"])
+                self.assertEqual(rc2, 0)
+                cs_payload = json.loads(buf2.getvalue())
+                self.assertTrue(cs_payload["safe_to_settle"])
+                self.assertEqual(cs_payload["checks"]["gemproxy_ready"]["url"], f"{health_base}/health")
 
-            # battery_guard --config CLI flag
-            buf5 = io.StringIO()
-            with redirect_stdout(buf5):
-                rc5 = battery_guard.main(["--config", str(cfg_file), "--dry-run", "--simulate-percent", "50", "--simulate-ac", "1", "--json"])
-            self.assertEqual(rc5, 0)
-            self.assertIn("\"ok\": true", buf5.getvalue().lower())
+                # Trailing --config on goal next + direct boss_engine.main + checkpoint block list
+                buf3 = io.StringIO()
+                with redirect_stdout(buf3):
+                    rc3 = boss_ctl.main(["goal", "next", "--config", str(cfg_file), "--json"])
+                self.assertEqual(rc3, 0)
+                self.assertTrue((kit / "runtime" / "boss_state.sqlite3").is_file())
+
+                buf3b = io.StringIO()
+                with redirect_stdout(buf3b):
+                    rc3b = boss_engine.main(["goal", "next", "--config", str(cfg_file), "--json"])
+                self.assertEqual(rc3b, 0)
+
+                # Bare trailing --config without value must fail cleanly (never silently use default)
+                with self.assertRaises(SystemExit) as cm:
+                    boss_ctl.main(["goal", "next", "--config"])
+                self.assertNotEqual(cm.exception.code, 0)
+
+                buf4 = io.StringIO()
+                with redirect_stdout(buf4):
+                    rc4 = boss_ctl.main(["checkpoint", "block", "list", "--config", str(cfg_file), "--json"])
+                self.assertEqual(rc4, 0)
+                self.assertIn("custom-barrel-host", buf4.getvalue())
+
+                # battery_guard --config CLI flag + spaced .cmd path execution on Windows
+                buf5 = io.StringIO()
+                with redirect_stdout(buf5):
+                    rc5 = battery_guard.main(["--config", str(cfg_file), "--dry-run", "--simulate-percent", "50", "--simulate-ac", "1", "--json"])
+                self.assertEqual(rc5, 0)
+                self.assertIn("\"ok\": true", buf5.getvalue().lower())
+
+                if os.name == "nt":
+                    spaced_dir = tmp / "dir with space"
+                    spaced_dir.mkdir()
+                    echo_cmd = spaced_dir / "fake_t3.cmd"
+                    echo_cmd.write_text("@echo off\r\necho OK %~1 %~2 %~3 %~4\r\n", encoding="utf-8")
+                    with mock.patch.object(battery_guard, "_resolve_t3_cmd", return_value=str(echo_cmd)):
+                        rc_sp, out_sp = battery_guard.send_t3_wind_down("hello spaced world", "thr-1")
+                    self.assertEqual(rc_sp, 0, msg=out_sp)
+                    self.assertIn("hello spaced world", out_sp)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == "__main__":

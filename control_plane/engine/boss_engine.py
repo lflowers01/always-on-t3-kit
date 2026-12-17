@@ -23,7 +23,7 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from control_plane.kit_config import KitConfig, load_config  # noqa: E402
+from control_plane.kit_config import KitConfig, extract_config_arg, load_config  # noqa: E402
 
 MEMORY_KINDS = ("fact", "preference", "decision", "episode", "account")
 GOAL_STATUSES = ("active", "blocked", "paused", "done", "cancelled")
@@ -1668,18 +1668,20 @@ def span_prune(
 def build_parser(cfg: KitConfig | None = None) -> argparse.ArgumentParser:
     c = cfg or load_config()
     default_peer = _default_peer_id(c)
-    parser = argparse.ArgumentParser(description="Always-On T3 persistent state engine")
-    parser.add_argument("--config", default=None, help="Optional path to config.toml")
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--config", default=argparse.SUPPRESS, help="Optional path to config.toml")
+
+    parser = argparse.ArgumentParser(description="Always-On T3 persistent state engine", parents=[common])
     parser.add_argument("--db", default=str(c.boss_db_path), help="Path to boss_state.sqlite3")
     parser.add_argument("--goals-md", default=str(c.goals_md_path), help="Path to GOALS.md")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    mem_p = sub.add_parser("memory", help="Persistent FTS5 memory")
+    mem_p = sub.add_parser("memory", parents=[common], help="Persistent FTS5 memory")
     mem_p.add_argument("--json", action="store_true", dest="sub_json")
     mem_sub = mem_p.add_subparsers(dest="mem_cmd", required=True)
 
-    m_add = mem_sub.add_parser("add")
+    m_add = mem_sub.add_parser("add", parents=[common])
     m_add.add_argument("--kind", required=True, choices=MEMORY_KINDS)
     m_add.add_argument("--title", required=True)
     m_add.add_argument("--body", required=True)
@@ -1687,30 +1689,30 @@ def build_parser(cfg: KitConfig | None = None) -> argparse.ArgumentParser:
     m_add.add_argument("--pin", action="store_true")
     m_add.add_argument("--json", action="store_true", dest="leaf_json")
 
-    m_search = mem_sub.add_parser("search")
+    m_search = mem_sub.add_parser("search", parents=[common])
     m_search.add_argument("query")
     m_search.add_argument("--limit", type=int, default=10)
     m_search.add_argument("--kind", choices=MEMORY_KINDS)
     m_search.add_argument("--json", action="store_true", dest="leaf_json")
 
-    m_recent = mem_sub.add_parser("recent")
+    m_recent = mem_sub.add_parser("recent", parents=[common])
     m_recent.add_argument("--limit", type=int, default=10)
     m_recent.add_argument("--kind", choices=MEMORY_KINDS)
     m_recent.add_argument("--json", action="store_true", dest="leaf_json")
 
-    m_pin = mem_sub.add_parser("pin")
+    m_pin = mem_sub.add_parser("pin", parents=[common])
     m_pin.add_argument("id", type=int)
     m_pin.add_argument("--json", action="store_true", dest="leaf_json")
 
-    m_unpin = mem_sub.add_parser("unpin")
+    m_unpin = mem_sub.add_parser("unpin", parents=[common])
     m_unpin.add_argument("id", type=int)
     m_unpin.add_argument("--json", action="store_true", dest="leaf_json")
 
-    goal_p = sub.add_parser("goal", help="Standing goals and task queue")
+    goal_p = sub.add_parser("goal", parents=[common], help="Standing goals and task queue")
     goal_p.add_argument("--json", action="store_true", dest="sub_json")
     goal_sub = goal_p.add_subparsers(dest="goal_cmd", required=True)
 
-    g_add = goal_sub.add_parser("add")
+    g_add = goal_sub.add_parser("add", parents=[common])
     g_add.add_argument("--title", required=True)
     g_add.add_argument("--priority", default="P2", choices=GOAL_PRIORITIES)
     g_add.add_argument("--status", default="active", choices=GOAL_STATUSES)
@@ -1720,12 +1722,12 @@ def build_parser(cfg: KitConfig | None = None) -> argparse.ArgumentParser:
     g_add.add_argument("--next-checkin-utc", default="")
     g_add.add_argument("--json", action="store_true", dest="leaf_json")
 
-    g_list = goal_sub.add_parser("list")
+    g_list = goal_sub.add_parser("list", parents=[common])
     g_list.add_argument("--status", choices=GOAL_STATUSES)
     g_list.add_argument("--due", action="store_true")
     g_list.add_argument("--json", action="store_true", dest="leaf_json")
 
-    g_upd = goal_sub.add_parser("update")
+    g_upd = goal_sub.add_parser("update", parents=[common])
     g_upd.add_argument("id", type=int)
     g_upd.add_argument("--title")
     g_upd.add_argument("--priority", choices=GOAL_PRIORITIES)
@@ -1736,15 +1738,15 @@ def build_parser(cfg: KitConfig | None = None) -> argparse.ArgumentParser:
     g_upd.add_argument("--next-checkin-utc")
     g_upd.add_argument("--json", action="store_true", dest="leaf_json")
 
-    g_comp = goal_sub.add_parser("complete")
+    g_comp = goal_sub.add_parser("complete", parents=[common])
     g_comp.add_argument("id", type=int)
     g_comp.add_argument("--notes")
     g_comp.add_argument("--json", action="store_true", dest="leaf_json")
 
-    g_next = goal_sub.add_parser("next")
+    g_next = goal_sub.add_parser("next", parents=[common])
     g_next.add_argument("--json", action="store_true", dest="leaf_json")
 
-    hb_p = sub.add_parser("heartbeat", help="Run autonomous heartbeat")
+    hb_p = sub.add_parser("heartbeat", parents=[common], help="Run autonomous heartbeat")
     hb_p.add_argument("--run", action="store_true", help="Execute heartbeat checks")
     hb_p.add_argument("--dry-run", action="store_true", help="Do not push ntfy alerts")
     hb_p.add_argument("--no-browser-restart", action="store_true")
@@ -1752,45 +1754,45 @@ def build_parser(cfg: KitConfig | None = None) -> argparse.ArgumentParser:
     hb_p.add_argument("--ntfy-url", default=c.ntfy_url)
     hb_p.add_argument("--json", action="store_true", dest="sub_json")
 
-    br_p = sub.add_parser("briefing", help="1-screen mobile briefing")
+    br_p = sub.add_parser("briefing", parents=[common], help="1-screen mobile briefing")
     br_p.add_argument("--markdown", action="store_true")
     br_p.add_argument("--json", action="store_true", dest="sub_json")
 
-    peer_p = sub.add_parser("peer", help="Peer outbox and circuit breaker")
+    peer_p = sub.add_parser("peer", parents=[common], help="Peer outbox and circuit breaker")
     peer_p.add_argument("--json", action="store_true", dest="sub_json")
     peer_sub = peer_p.add_subparsers(dest="peer_cmd", required=True)
 
-    p_st = peer_sub.add_parser("status")
+    p_st = peer_sub.add_parser("status", parents=[common])
     p_st.add_argument("--peer-id", default=default_peer)
     p_st.add_argument("--json", action="store_true", dest="leaf_json")
 
-    p_enq = peer_sub.add_parser("enqueue")
+    p_enq = peer_sub.add_parser("enqueue", parents=[common])
     p_enq.add_argument("--peer-id", default=default_peer)
     p_enq.add_argument("--kind", default="dispatch")
     p_enq.add_argument("--payload", required=True)
     p_enq.add_argument("--json", action="store_true", dest="leaf_json")
 
-    p_ls = peer_sub.add_parser("list")
+    p_ls = peer_sub.add_parser("list", parents=[common])
     p_ls.add_argument("--peer-id", default=default_peer)
     p_ls.add_argument("--status", choices=OUTBOX_STATUSES)
     p_ls.add_argument("--limit", type=int, default=50)
     p_ls.add_argument("--json", action="store_true", dest="leaf_json")
 
-    p_dr = peer_sub.add_parser("drain")
+    p_dr = peer_sub.add_parser("drain", parents=[common])
     p_dr.add_argument("--peer-id", default=default_peer)
     p_dr.add_argument("--peer-url", default=os.environ.get("T3_KIT_PEER_URL", ""), help="Peer HTTP endpoint URL (or set T3_KIT_PEER_URL)")
     p_dr.add_argument("--limit", type=int, default=50)
     p_dr.add_argument("--json", action="store_true", dest="leaf_json")
 
-    p_rst = peer_sub.add_parser("reset")
+    p_rst = peer_sub.add_parser("reset", parents=[common])
     p_rst.add_argument("--peer-id", default=default_peer)
     p_rst.add_argument("--json", action="store_true", dest="leaf_json")
 
-    span_p = sub.add_parser("span", help="Background run audit spans")
+    span_p = sub.add_parser("span", parents=[common], help="Background run audit spans")
     span_p.add_argument("--json", action="store_true", dest="sub_json")
     span_sub = span_p.add_subparsers(dest="span_cmd", required=True)
 
-    s_add = span_sub.add_parser("add")
+    s_add = span_sub.add_parser("add", parents=[common])
     s_add.add_argument("--agent", required=True)
     s_add.add_argument("--operation", required=True)
     s_add.add_argument("--status", default="ok", choices=SPAN_STATUSES)
@@ -1800,14 +1802,14 @@ def build_parser(cfg: KitConfig | None = None) -> argparse.ArgumentParser:
     s_add.add_argument("--error", default="")
     s_add.add_argument("--json", action="store_true", dest="leaf_json")
 
-    s_ls = span_sub.add_parser("list")
+    s_ls = span_sub.add_parser("list", parents=[common])
     s_ls.add_argument("--trace-id")
     s_ls.add_argument("--agent")
     s_ls.add_argument("--status", choices=SPAN_STATUSES)
     s_ls.add_argument("--limit", type=int, default=50)
     s_ls.add_argument("--json", action="store_true", dest="leaf_json")
 
-    s_pr = span_sub.add_parser("prune")
+    s_pr = span_sub.add_parser("prune", parents=[common])
     s_pr.add_argument("--retention-days", type=int, default=30)
     s_pr.add_argument("--json", action="store_true", dest="leaf_json")
     return parser
@@ -1815,17 +1817,7 @@ def build_parser(cfg: KitConfig | None = None) -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None, *, cfg: KitConfig | None = None) -> int:
     raw_argv = list(sys.argv[1:] if argv is None else argv)
-    cfg_arg: str | None = None
-    for idx, tok in enumerate(raw_argv):
-        if tok == "--":
-            break
-        if tok == "--config" and idx + 1 < len(raw_argv):
-            cfg_arg = raw_argv[idx + 1]
-            break
-        if tok.startswith("--config="):
-            cfg_arg = tok.split("=", 1)[1]
-            break
-    resolved_cfg = cfg if cfg is not None else load_config(cfg_arg)
+    resolved_cfg = cfg if cfg is not None else load_config(extract_config_arg(raw_argv))
     parser = build_parser(resolved_cfg)
     args = parser.parse_args(raw_argv)
     cfg = resolved_cfg

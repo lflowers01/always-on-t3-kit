@@ -13,7 +13,7 @@ import socket
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 DEFAULT_CONFIG_PATH = Path.home() / ".always-on-t3" / "config.toml"
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -49,6 +49,21 @@ def resolve_config_path(explicit: str | Path | None = None) -> Path:
         if cand.is_file():
             return cand
     return candidates[0]
+
+
+def extract_config_arg(argv_list: Sequence[str]) -> str | None:
+    """Extract the first ``--config <path>`` or ``--config=<path>`` before ``--``."""
+    i = 0
+    while i < len(argv_list):
+        tok = argv_list[i]
+        if tok == "--":
+            break
+        if tok == "--config" and i + 1 < len(argv_list):
+            return argv_list[i + 1]
+        if tok.startswith("--config="):
+            return tok.split("=", 1)[1]
+        i += 1
+    return None
 
 
 @dataclass(frozen=True)

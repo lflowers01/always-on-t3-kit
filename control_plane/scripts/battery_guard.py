@@ -122,14 +122,21 @@ def _validate_cmd_args(*values: str) -> None:
             raise ValueError(f"Unsafe cmd.exe metacharacter in argument: {val!r}")
 
 
+def _format_cmd_s_c(bat_path: str, args: Sequence[str]) -> str:
+    comspec = os.environ.get("ComSpec", "cmd.exe")
+    _validate_cmd_args(comspec, bat_path, *args)
+    quoted = " ".join(f'"{tok}"' for tok in (bat_path, *args))
+    return f'"{comspec}" /d /s /c "{quoted}"'
+
+
 def send_t3_wind_down(message: str, thread_id: str) -> tuple[int, str]:
     tid = (thread_id or "").strip()
     if not _THREAD_ID_RE.fullmatch(tid):
         raise ValueError(f"Invalid T3 thread_id: {thread_id!r}")
     t3_bin = _resolve_t3_cmd()
+    cmd: str | list[str]
     if os.name == "nt" and t3_bin.lower().endswith((".cmd", ".bat")):
-        _validate_cmd_args(t3_bin, tid, message)
-        cmd = ["cmd.exe", "/d", "/c", t3_bin, "thread", "send", tid, message]
+        cmd = _format_cmd_s_c(t3_bin, ["thread", "send", tid, message])
     else:
         cmd = [t3_bin, "thread", "send", tid, message]
     proc = subprocess.run(
