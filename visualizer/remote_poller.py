@@ -32,6 +32,7 @@ if __name__ == "__main__":
     import base64 as _b64
     import gzip as _gz
     import json as _json
+    import os as _os
     import sys as _sys
     from pathlib import Path as _Path
 
@@ -39,16 +40,31 @@ if __name__ == "__main__":
     _env_override = {remote_env_id_path}
     _db_path = _Path(_db_override).expanduser() if _db_override else (_Path.home() / ".t3" / "userdata" / "statev2.sqlite")
     _env_path = _Path(_env_override).expanduser() if _env_override else (_Path.home() / ".t3" / "userdata" / "environment-id")
-    _snap = read_machine_snapshot(
-        db_path=_db_path,
-        machine={machine_id},
-        machine_label={machine_label},
-        master_root_thread_id={master_root_thread_id},
-        env_id_path=_env_path,
-        prune_archived_days=14,
-    )
-    _raw = _json.dumps(_snap, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-    _sys.stdout.write(_b64.b64encode(_gz.compress(_raw)).decode("ascii"))
+    _prev_sig = globals().get("_PREV_SIG", "")
+    _db_str = str(_db_path)
+    _sig_parts = []
+    for _p in (_db_str, _db_str + "-wal", _db_str + "-shm"):
+        try:
+            _st = _os.stat(_p)
+            _sig_parts.append([_st.st_mtime_ns, _st.st_size])
+        except OSError:
+            _sig_parts.append(None)
+    _curr_sig = _json.dumps(_sig_parts, separators=(",", ":"))
+    if _prev_sig and _sig_parts[0] is not None and _curr_sig == _prev_sig:
+        _sys.stdout.write("UNCHANGED")
+    else:
+        _snap = read_machine_snapshot(
+            db_path=_db_path,
+            machine={machine_id},
+            machine_label={machine_label},
+            master_root_thread_id={master_root_thread_id},
+            env_id_path=_env_path,
+            prune_archived_days=14,
+        )
+        if _snap.get("online") is True and _sig_parts[0] is not None:
+            _snap["_db_sig"] = _curr_sig
+        _raw = _json.dumps(_snap, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        _sys.stdout.write(_b64.b64encode(_gz.compress(_raw)).decode("ascii"))
 '''
 
 
@@ -62,6 +78,7 @@ def build_remote_extractor_script(
 ) -> str:
     """Assemble the self-contained remote read-only extractor directly from state_reader.py."""
     reader_src = Path(__file__).with_name("state_reader.py").read_text(encoding="utf-8")
+    reader_src = reader_src.replace("from __future__ import annotations\n", "", 1)
     entrypoint = _REMOTE_ENTRYPOINT_TEMPLATE.format(
         remote_db_path=json.dumps(str(remote_db_path or "")),
         remote_env_id_path=json.dumps(str(remote_env_id_path or "")),
@@ -102,7 +119,7 @@ class RemotePoller:
         remote_db_path: str | None = None,
         remote_env_id_path: str | None = None,
         master_root_thread_id: str | None = None,
-        poll_interval_s: float = 6.0,
+        poll_interval_s: float = 8.0,
         connect_timeout_s: int = 3,
         exec_timeout_s: float = 8.0,
         executor: Callable[..., Any] | None = None,
@@ -132,6 +149,7 @@ class RemotePoller:
         self._thread: threading.Thread | None = None
         self._on_snapshot: Callable[[dict[str, Any]], None] | None = None
         self._last_seen_at: str | None = None
+        self._last_remote_sig: str = ""
         self._cached_online_snapshot: dict[str, Any] | None = None
         self._latest_snapshot: dict[str, Any] = build_offline_snapshot(
             self.machine_id,
@@ -176,14 +194,26 @@ class RemotePoller:
         )
         return proc.returncode, proc.stdout, proc.stderr
 
-    def _invoke_executor(self, cmd: list[str]) -> dict[str, Any]:
+    def _build_poll_script(self) -> str:
+        with self._lock:
+            prev_sig = self._last_remote_sig if self._cached_online_snapshot is not None else ""
+        if prev_sig:
+            return f"_PREV_SIG = {json.dumps(prev_sig)}\n{self._script}"
+        return self._script
+
+    def _decode_or_unchanged(self, out: str) -> dict[str, Any] | str:
+        if out.strip() == "UNCHANGED":
+            return "UNCHANGED"
+        return decode_compressed_snapshot(out)
+
+    def _invoke_executor(self, cmd: list[str], script: str) -> dict[str, Any] | str:
         if self._executor is None:
-            rc, stdout, stderr = self._default_executor(cmd, self._script, self.exec_timeout_s)
+            rc, stdout, stderr = self._default_executor(cmd, script, self.exec_timeout_s)
             if rc != 0:
                 raise RuntimeError(f"SSH exited with code {rc}: {stderr.strip()[:120]}")
-            return decode_compressed_snapshot(stdout)
+            return self._decode_or_unchanged(stdout)
 
-        res = self._executor(cmd, self._script, self.exec_timeout_s)
+        res = self._executor(cmd, script, self.exec_timeout_s)
         if isinstance(res, dict):
             res["hash"] = compute_snapshot_hash(res)
             return res
@@ -191,18 +221,18 @@ class RemotePoller:
             if res.returncode != 0:
                 raise RuntimeError(f"SSH exited with code {res.returncode}")
             out = res.stdout.decode("utf-8", errors="replace") if isinstance(res.stdout, bytes) else str(res.stdout or "")
-            return decode_compressed_snapshot(out)
+            return self._decode_or_unchanged(out)
         if isinstance(res, tuple) and len(res) >= 2:
             rc = int(res[0])
             stdout = res[1]
             if rc != 0:
                 raise RuntimeError(f"SSH exited with code {rc}")
             out = stdout.decode("utf-8", errors="replace") if isinstance(stdout, bytes) else str(stdout or "")
-            return decode_compressed_snapshot(out)
+            return self._decode_or_unchanged(out)
         if isinstance(res, bytes):
-            return decode_compressed_snapshot(res.decode("ascii", errors="strict"))
+            return self._decode_or_unchanged(res.decode("ascii", errors="strict"))
         if isinstance(res, str):
-            return decode_compressed_snapshot(res)
+            return self._decode_or_unchanged(res)
         raise TypeError(f"Unsupported executor return type: {type(res).__name__}")
 
     def _build_degraded_snapshot(self) -> dict[str, Any]:
@@ -232,8 +262,28 @@ class RemotePoller:
 
     def poll_once(self) -> dict[str, Any]:
         cmd = self.build_ssh_command()
+        script = self._build_poll_script()
         try:
-            snap = self._invoke_executor(cmd)
+            res = self._invoke_executor(cmd, script)
+            if res == "UNCHANGED":
+                now_iso = datetime.now(timezone.utc).isoformat()
+                with self._lock:
+                    cached = copy.deepcopy(self._cached_online_snapshot)
+                if cached is None:
+                    raise RuntimeError("Received UNCHANGED without cached online snapshot")
+                cached["online"] = True
+                cached["error"] = None
+                cached["generated_at"] = now_iso
+                cached["last_seen_at"] = now_iso
+                with self._lock:
+                    self._last_seen_at = now_iso
+                    self._cached_online_snapshot = copy.deepcopy(cached)
+                    self._latest_snapshot = cached
+                return cached
+
+            assert isinstance(res, dict)
+            snap = res
+            db_sig = snap.pop("_db_sig", None)
             snap["machine"] = self.machine_id
             snap["online"] = True
             snap["error"] = None
@@ -244,10 +294,13 @@ class RemotePoller:
             snap["hash"] = compute_snapshot_hash(snap)
             with self._lock:
                 self._last_seen_at = seen
+                self._last_remote_sig = db_sig if isinstance(db_sig, str) and db_sig else ""
                 self._cached_online_snapshot = copy.deepcopy(snap)
                 self._latest_snapshot = snap
             return snap
         except Exception:
+            with self._lock:
+                self._last_remote_sig = ""
             degraded = self._build_degraded_snapshot()
             with self._lock:
                 self._latest_snapshot = degraded

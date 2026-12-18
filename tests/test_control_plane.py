@@ -880,6 +880,200 @@ class TestStage7ControlPlaneFixes(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
+    def test_default_http_probe_and_check_gemproxy_large_2mb_health_json(self) -> None:
+        import http.server
+        import threading
+
+        payload = {
+            "status": "ready",
+            "account": "operator@example.com",
+            "busy": 3,
+            "errors": 1,
+            "requests": 2852,
+            "tag_conversations": {f"tag-{i}": "x" * 2048 for i in range(600)},
+            "conversations": [{"id": f"c-{i}", "data": "y" * 2048} for i in range(600)],
+        }
+        body = json.dumps(payload).encode("utf-8")
+        self.assertGreater(len(body), 2 * 1024 * 1024)
+
+        class _LargeHealthHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _LargeHealthHandler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                cfg = _make_cfg(Path(td))
+                url = f"http://127.0.0.1:{httpd.server_address[1]}/health"
+                gp = boss_ctl.check_gemproxy(http_probe=boss_ctl.default_http_probe, url=url, cfg=cfg)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+        self.assertTrue(gp["ok"])
+        self.assertTrue(gp["reachable"])
+        self.assertEqual(gp["status_code"], 200)
+        self.assertEqual(gp["status"], "ready")
+        self.assertEqual(gp["account"], "operator@example.com")
+        self.assertEqual(gp["busy"], 3)
+        self.assertEqual(gp["errors"], 1)
+        self.assertEqual(gp["requests"], 2852)
+        self.assertFalse(gp["sso_reauth_needed"])
+
+    def test_check_settle_native_subagent_threads(self) -> None:
+        import http.server
+        import threading
+
+        class _ReadyHandler(http.server.BaseHTTPRequestHandler):
+            def log_message(self, fmt: str, *args: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                body = b'{"status":"ready"}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _ReadyHandler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            gp_url = f"http://127.0.0.1:{httpd.server_address[1]}/health"
+            with tempfile.TemporaryDirectory() as td:
+                tmp = Path(td)
+                cfg = _make_cfg(tmp, gemproxy_url=gp_url)
+                sub_db = tmp / "native_subagents.sqlite"
+                conn = sqlite3.connect(str(sub_db))
+                conn.executescript(
+                    """
+                    CREATE TABLE projection_projects (project_id TEXT PRIMARY KEY, title TEXT NOT NULL, workspace_root TEXT NOT NULL, deleted_at TEXT);
+                    CREATE TABLE orchestration_v2_projection_threads (
+                        thread_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT NOT NULL,
+                        archived_at TEXT, deleted_at TEXT, updated_at TEXT NOT NULL, payload_json TEXT NOT NULL
+                    );
+                    CREATE TABLE orchestration_v2_projection_runs (
+                        run_id TEXT PRIMARY KEY, thread_id TEXT NOT NULL, ordinal INTEGER NOT NULL,
+                        provider TEXT NOT NULL, status TEXT NOT NULL, requested_at TEXT NOT NULL, completed_at TEXT
+                    );
+                    CREATE TABLE orchestration_v2_projection_subagents (
+                        subagent_id TEXT PRIMARY KEY,
+                        thread_id TEXT NOT NULL,
+                        child_thread_id TEXT,
+                        origin TEXT NOT NULL,
+                        provider TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        started_at TEXT,
+                        completed_at TEXT,
+                        updated_at TEXT NOT NULL
+                    );
+                    """
+                )
+                conn.execute("INSERT INTO projection_projects VALUES ('p1', 'Demo Project', ?, NULL)", (str(tmp),))
+                conn.executemany(
+                    "INSERT INTO orchestration_v2_projection_threads VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        ("thread:subagent:done", "p1", "Finished native worker", None, None, "2026-12-17T17:19:07Z", "{}"),
+                        ("thread:subagent:running", "p1", "Active native worker", None, None, "2026-12-17T17:24:00Z", "{}"),
+                        ("thread:subagent:idle-no-ts", "p1", "Idle without completed_at", None, None, "2026-12-17T17:20:00Z", "{}"),
+                        ("thread:subagent:with-child", "p1", "Finished parent subagent", None, None, "2026-12-17T17:21:00Z", "{}"),
+                        ("thread:subagent:dup-active", "p1", "Re-invoked subagent", None, None, "2026-12-17T17:22:00Z", "{}"),
+                    ],
+                )
+                conn.executemany(
+                    "INSERT INTO orchestration_v2_projection_subagents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        ("s-done", "mcp:parent", "thread:subagent:done", "provider_native", "emulated_antigravity", "idle", "2026-12-17T17:14:00Z", "2026-12-17T17:19:07Z", "2026-12-17T17:19:07Z"),
+                        ("s-running", "mcp:parent", "thread:subagent:running", "provider_native", "emulated_antigravity", "running", "2026-12-17T17:24:00Z", None, "2026-12-17T17:24:30Z"),
+                        ("s-idle-no-ts", "mcp:parent", "thread:subagent:idle-no-ts", "provider_native", "emulated_antigravity", "idle", "2026-12-17T17:18:00Z", None, "2026-12-17T17:20:00Z"),
+                        ("s-with-child", "mcp:parent", "thread:subagent:with-child", "provider_native", "emulated_antigravity", "idle", "2026-12-17T17:18:00Z", "2026-12-17T17:21:00Z", "2026-12-17T17:21:00Z"),
+                        ("s-grandchild", "thread:subagent:with-child", "thread:subagent:grandchild", "provider_native", "emulated_antigravity", "running", "2026-12-17T17:21:05Z", None, "2026-12-17T17:21:10Z"),
+                        ("s-dup-1", "mcp:parent", "thread:subagent:dup-active", "provider_native", "emulated_antigravity", "idle", "2026-12-17T17:10:00Z", "2026-12-17T17:15:00Z", "2026-12-17T17:15:00Z"),
+                        ("s-dup-2", "mcp:parent", "thread:subagent:dup-active", "provider_native", "emulated_antigravity", "running", "2026-12-17T17:22:00Z", None, "2026-12-17T17:22:05Z"),
+                    ],
+                )
+                conn.commit()
+                conn.close()
+
+                ok_res = fleet_ctl.check_settle("thread:subagent:done", db_path=sub_db, gemproxy_url=gp_url, cfg=cfg)
+                self.assertTrue(ok_res["safe_to_settle"])
+                self.assertTrue(ok_res["checks"]["latest_run_completed"]["passed"])
+                self.assertEqual(ok_res["checks"]["latest_run_completed"]["subagent"]["completed_at"], "2026-12-17T17:19:07Z")
+
+                for blocked_tid in (
+                    "thread:subagent:running",
+                    "thread:subagent:idle-no-ts",
+                    "thread:subagent:with-child",
+                    "thread:subagent:dup-active",
+                ):
+                    res_b = fleet_ctl.check_settle(blocked_tid, db_path=sub_db, gemproxy_url=gp_url, cfg=cfg)
+                    self.assertFalse(res_b["safe_to_settle"], f"expected {blocked_tid} to be blocked")
+                    self.assertGreaterEqual(len(res_b["blockers"]), 1)
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_custom_favicon_never_overwritten_in_project_icons_and_engine(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp = Path(td)
+            cfg = _make_cfg(tmp)
+            db_path = tmp / "projects.sqlite"
+            conn = sqlite3.connect(str(db_path))
+            conn.execute(
+                """
+                CREATE TABLE projection_projects (
+                    project_id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    workspace_root TEXT,
+                    project_icon_json TEXT,
+                    favicon_path TEXT,
+                    deleted_at TEXT,
+                    archived_at TEXT
+                )
+                """
+            )
+            conn.executemany(
+                "INSERT INTO projection_projects VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    ("p-fav", "Custom Branded", str(tmp), None, str(tmp / "favicon.png"), None, None),
+                    ("p-miss", "Plain Project", str(tmp), None, None, None, None),
+                ],
+            )
+            conn.commit()
+            conn.close()
+
+            plan = boss_ctl.plan_project_icons(db_path=db_path, include_favicons=True, cfg=cfg)
+            self.assertEqual([item["project_id"] for item in plan["items"]], ["p-miss"])
+
+            applied_ids: list[str] = []
+            def fake_runner(argv, timeout_s, stdin_text):
+                data = json.loads(stdin_text or "{}")
+                applied_ids.append(data["projectId"])
+                return (0, "{}", "")
+
+            res = boss_ctl.apply_project_icons(
+                db_path=db_path,
+                include_favicons=True,
+                mcp_call_bin="fake-mcp-call",
+                runner=fake_runner,
+                cfg=cfg,
+            )
+            self.assertTrue(res["ok"])
+            self.assertEqual(applied_ids, ["p-miss"])
+
+            missing = boss_engine.probe_missing_project_icons(db_path, include_favicons=True, cfg=cfg)
+            self.assertEqual([m["project_id"] for m in missing], ["p-miss"])
+
 
 if __name__ == "__main__":
     unittest.main()

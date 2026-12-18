@@ -41,6 +41,7 @@ from control_plane import fleet_ctl as _fleet_ctl  # noqa: E402
 from control_plane.engine import boss_engine as _boss_engine  # noqa: E402
 
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+DEFAULT_HTTP_PROBE_MAX_BYTES = 4 * 1024 * 1024
 DEFAULT_T3_RELEASES_REPO = "pingdotgg/t3code"
 T3_ACTIVE_STATUSES = frozenset({"running", "starting", "queued", "preparing", "pending", "in_progress"})
 T3_VERSION_RE = re.compile(r"\bv?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\b")
@@ -262,12 +263,16 @@ def default_command_runner(
         return 126, "", str(exc)
 
 
-def default_http_probe(url: str, timeout_s: float = 2.5) -> dict[str, Any]:
+def default_http_probe(
+    url: str,
+    timeout_s: float = 2.5,
+    max_bytes: int = DEFAULT_HTTP_PROBE_MAX_BYTES,
+) -> dict[str, Any]:
     req = urllib.request.Request(url, method="GET")
     try:
         with urllib.request.urlopen(req, timeout=timeout_s) as resp:
             code = int(getattr(resp, "status", 200))
-            raw = resp.read(65536).decode("utf-8", errors="replace")
+            raw = resp.read(max_bytes).decode("utf-8", errors="replace")
             parsed: dict[str, Any] | None = None
             try:
                 obj = json.loads(raw)
@@ -916,6 +921,10 @@ def _count_used_pool_emojis(projects: Sequence[dict[str, Any]]) -> Counter[str]:
     return usage
 
 
+def _has_custom_favicon(proj: dict[str, Any]) -> bool:
+    return bool(str(proj.get("favicon_path") or "").strip())
+
+
 def _tokenize_icon_text(text: str | None) -> tuple[set[str], str]:
     if not text:
         return set(), ""
@@ -1077,9 +1086,9 @@ def plan_project_icons(
         raw_icon = proj.get("project_icon_json")
         if raw_icon is not None and str(raw_icon).strip():
             continue
-        favicon = proj.get("favicon_path")
-        if (not include_favicons) and (favicon is not None and str(favicon).strip()):
+        if _has_custom_favicon(proj):
             continue
+        favicon = proj.get("favicon_path")
         emoji, exhausted, match_source, matched_domain, matched_keywords = _choose_next_icon(
             usage,
             name=proj.get("title"),
@@ -1149,6 +1158,8 @@ def apply_project_icons(
 
     results: list[dict[str, Any]] = []
     for item in plan["items"]:
+        if _has_custom_favicon(item):
+            continue
         payload_json = json.dumps(item["payload"], ensure_ascii=True)
         rc, out, err = runner([call_bin, "t3_project_update", "-"], 15.0, payload_json)
         results.append(

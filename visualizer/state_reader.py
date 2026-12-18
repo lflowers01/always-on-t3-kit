@@ -859,6 +859,38 @@ def read_machine_snapshot(
                 "is_subagent": _is_subagent_kind(tid, payload, parent_raw, subagent_child_to_parent),
             }
 
+        # Propagate ancestor settled/snoozed/archived flags to non-running/non-waiting
+        # subagent threads so orphaned native/delegated subagents whose parent was settled
+        # or archived do not linger as active workers or keep empty rooms visible.
+        for tid, meta in thread_meta.items():
+            if not meta["is_subagent"] or meta["status"] in {"running", "waiting"}:
+                continue
+            cur = parent_raw_map.get(tid)
+            seen_anc: set[str] = {tid}
+            anc_archived = False
+            anc_settled = False
+            anc_snoozed = False
+            while cur and cur in thread_meta and cur not in seen_anc:
+                seen_anc.add(cur)
+                anc = thread_meta[cur]
+                if anc["archived"]:
+                    anc_archived = True
+                if anc["settled"]:
+                    anc_settled = True
+                if anc["snoozed"]:
+                    anc_snoozed = True
+                cur = parent_raw_map.get(cur)
+            if anc_archived:
+                meta["archived"] = True
+            if anc_snoozed:
+                meta["snoozed"] = True
+            if anc_settled:
+                meta["settled"] = True
+            if meta["snoozed"]:
+                meta["status"] = "snoozed"
+            elif meta["settled"]:
+                meta["status"] = "settled"
+
         # Optional archive pruning while preserving ALL live/non-archived threads and full ancestor chains
         if prune_archived_days is not None and prune_archived_days >= 0:
             cutoff = now_utc - timedelta(days=prune_archived_days)

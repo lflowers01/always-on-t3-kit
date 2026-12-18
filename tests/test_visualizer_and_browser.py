@@ -10,6 +10,7 @@ import base64
 import gzip
 import http.client
 import json
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -496,9 +497,6 @@ def test_visualizer_server_config_and_default_port(tmp_path: Path, monkeypatch: 
     ts_info = vis_server._load_config_tailscale(cfg_file)
     assert ts_info == {"tailscale_ip": "100.64.0.1"}
 
-    index_html = (VISUALIZER_DIR / "static" / "index.html").read_text(encoding="utf-8")
-    assert "office-sprites.js" not in index_html
-
 
 def test_install_scheduled_task_ps1_ast_and_dry_run(tmp_path: Path) -> None:
     script_path = VISUALIZER_DIR / "scripts" / "install_scheduled_task.ps1"
@@ -615,3 +613,351 @@ def test_browser_ctl_config_defaults_and_ipv6_loopback(tmp_path: Path, monkeypat
         "http://[::1]:9222/json/version",
         "http://[::1]:9222/json/close/tab-1",
     ]
+
+
+def test_state_reader_propagates_ancestor_settled_and_archived_to_subagents(tmp_path: Path) -> None:
+    db_path = tmp_path / "statev2.sqlite"
+    _create_synthetic_t3_db(db_path)
+    conn = sqlite3.connect(str(db_path))
+    try:
+        # Settled parent thread with a completed subagent child, a grandchild subagent, and a still-running subagent
+        conn.execute(
+            "INSERT INTO projection_threads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "thread-settled-parent",
+                "proj-alpha",
+                "Settled Task",
+                "main",
+                "/workspace/alpha",
+                "default",
+                None,
+                None,
+                "2026-12-16T02:00:00Z",
+                None,
+                "settled",
+                None,
+                None,
+                None,
+                0,
+                0,
+                "2026-12-16T01:00:00Z",
+                "2026-12-16T02:00:00Z",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO projection_threads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "thread:subagent:orphan-done",
+                "proj-alpha",
+                "Orphan Completed Subagent",
+                "main",
+                "/workspace/alpha",
+                "default",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                0,
+                0,
+                "2026-12-16T01:05:00Z",
+                "2026-12-16T01:30:00Z",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO projection_threads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "thread:subagent:orphan-grandchild",
+                "proj-alpha",
+                "Orphan Grandchild Subagent",
+                "main",
+                "/workspace/alpha",
+                "default",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                0,
+                0,
+                "2026-12-16T01:06:00Z",
+                "2026-12-16T01:25:00Z",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO projection_threads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "thread:subagent:still-running",
+                "proj-alpha",
+                "Active Subagent Under Settled Parent",
+                "main",
+                "/workspace/alpha",
+                "default",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                0,
+                0,
+                "2026-12-16T01:10:00Z",
+                "2026-12-16T02:05:00Z",
+            ),
+        )
+        # Archived parent thread with a completed subagent child
+        conn.execute(
+            "INSERT INTO projection_threads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "thread-archived-parent",
+                "proj-alpha",
+                "Archived Task",
+                "main",
+                "/workspace/alpha",
+                "default",
+                None,
+                "2026-12-16T02:00:00Z",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                0,
+                0,
+                "2026-12-16T01:00:00Z",
+                "2026-12-16T02:00:00Z",
+            ),
+        )
+        conn.execute(
+            "INSERT INTO projection_threads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                "thread:subagent:archived-child",
+                "proj-alpha",
+                "Archived Parent Subagent",
+                "main",
+                "/workspace/alpha",
+                "default",
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                0,
+                0,
+                "2026-12-16T01:05:00Z",
+                "2026-12-16T01:20:00Z",
+            ),
+        )
+        conn.executemany(
+            "INSERT INTO orchestration_v2_projection_subagents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    "sub-link-1",
+                    "thread-settled-parent",
+                    "thread:subagent:orphan-done",
+                    "emulated_antigravity",
+                    "Worker",
+                    "completed",
+                    "2026-12-16T01:05:00Z",
+                    "2026-12-16T01:30:00Z",
+                    "2026-12-16T01:30:00Z",
+                    "{}",
+                ),
+                (
+                    "sub-link-2",
+                    "thread:subagent:orphan-done",
+                    "thread:subagent:orphan-grandchild",
+                    "emulated_antigravity",
+                    "Worker",
+                    "completed",
+                    "2026-12-16T01:06:00Z",
+                    "2026-12-16T01:25:00Z",
+                    "2026-12-16T01:25:00Z",
+                    "{}",
+                ),
+                (
+                    "sub-link-3",
+                    "thread-settled-parent",
+                    "thread:subagent:still-running",
+                    "emulated_antigravity",
+                    "Worker",
+                    "running",
+                    "2026-12-16T01:10:00Z",
+                    None,
+                    "2026-12-16T02:05:00Z",
+                    "{}",
+                ),
+                (
+                    "sub-link-4",
+                    "thread-archived-parent",
+                    "thread:subagent:archived-child",
+                    "emulated_antigravity",
+                    "Worker",
+                    "completed",
+                    "2026-12-16T01:05:00Z",
+                    "2026-12-16T01:20:00Z",
+                    "2026-12-16T01:20:00Z",
+                    "{}",
+                ),
+            ],
+        )
+        conn.executemany(
+            "INSERT INTO orchestration_v2_projection_runs VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                ("run-orphan-done", "thread:subagent:orphan-done", 1, "completed", "emulated_antigravity", "2026-12-16T01:05:00Z", "2026-12-16T01:30:00Z", "{}"),
+                ("run-orphan-grandchild", "thread:subagent:orphan-grandchild", 1, "completed", "emulated_antigravity", "2026-12-16T01:06:00Z", "2026-12-16T01:25:00Z", "{}"),
+                ("run-still-running", "thread:subagent:still-running", 1, "running", "emulated_antigravity", "2026-12-16T01:10:00Z", None, "{}"),
+                ("run-archived-child", "thread:subagent:archived-child", 1, "completed", "emulated_antigravity", "2026-12-16T01:05:00Z", "2026-12-16T01:20:00Z", "{}"),
+            ],
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    snap = state_reader.read_machine_snapshot(
+        db_path=db_path,
+        machine="local",
+        machine_label="alpha-host",
+        master_root_thread_id="thread-root",
+    )
+    by_id = {n["id"]: n for n in snap["nodes"]}
+
+    assert by_id["thread:subagent:orphan-done"]["settled"] is True
+    assert by_id["thread:subagent:orphan-done"]["status"] == "settled"
+    assert by_id["thread:subagent:orphan-grandchild"]["settled"] is True
+    assert by_id["thread:subagent:orphan-grandchild"]["status"] == "settled"
+    assert by_id["thread:subagent:still-running"]["status"] == "running"
+    assert by_id["thread:subagent:still-running"]["settled"] is False
+    assert by_id["thread:subagent:archived-child"]["archived"] is True
+
+
+def test_remote_poller_unchanged_sig_and_script_compilation() -> None:
+    # Extractor script must compile cleanly with _PREV_SIG prepended on line 1
+    base_script = remote_poller.build_remote_extractor_script(
+        machine_id="peer",
+        machine_label="beta-peer",
+    )
+    prefixed = '_PREV_SIG = "[[1,2],null,null]"\n' + base_script
+    compile(prefixed, "<remote-extractor>", "exec")
+
+    sample_snap: dict[str, Any] = {
+        "machine": "peer",
+        "environment_id": "env-peer-2",
+        "online": True,
+        "error": None,
+        "generated_at": "2026-12-16T01:10:00Z",
+        "host_status": {"online": True, "ram_pct": 25, "pressure_band": "normal"},
+        "root_id": "root:peer",
+        "projects": [],
+        "nodes": [],
+        "edges": [],
+        "stats": {"total_nodes": 0, "running": 0, "waiting": 0},
+        "_db_sig": "[[100,4096],null,null]",
+    }
+    encoded = base64.b64encode(gzip.compress(json.dumps(sample_snap).encode("utf-8"))).decode("ascii")
+
+    seen_scripts: list[str] = []
+    call_idx = {"n": 0}
+
+    def _fake_exec(_cmd: list[str], script: str, _timeout: float) -> tuple[int, str, str]:
+        seen_scripts.append(script)
+        call_idx["n"] += 1
+        if call_idx["n"] == 1:
+            return 0, encoded, ""
+        if call_idx["n"] == 2:
+            return 0, "UNCHANGED", ""
+        if call_idx["n"] == 3:
+            return 255, "", "ssh: connection reset"
+        return 0, encoded, ""
+
+    poller = remote_poller.RemotePoller(
+        host="198.51.100.11",
+        user="operator",
+        machine_id="peer",
+        machine_label="beta-peer",
+        executor=_fake_exec,
+    )
+    assert poller.poll_interval_s == 8.0
+
+    snap1 = poller.poll_once()
+    assert snap1["online"] is True
+    assert "_db_sig" not in snap1
+    assert not seen_scripts[0].startswith("_PREV_SIG =")
+
+    snap2 = poller.poll_once()
+    assert snap2["online"] is True
+    assert snap2["environment_id"] == "env-peer-2"
+    assert seen_scripts[1].startswith('_PREV_SIG = "[[100,4096],null,null]"\n')
+
+    snap3 = poller.poll_once()
+    assert snap3["online"] is False
+    assert "beta-peer offline or asleep" in (snap3["error"] or "")
+
+    snap4 = poller.poll_once()
+    assert snap4["online"] is True
+    assert not seen_scripts[3].startswith("_PREV_SIG =")
+
+
+def test_synthetic_root_node_handling(tmp_path: Path) -> None:
+    db_path = tmp_path / "statev2.sqlite"
+    _create_synthetic_t3_db(db_path)
+
+    snap_no_master = state_reader.read_machine_snapshot(
+        db_path=db_path,
+        machine="peer",
+        machine_label="beta-peer",
+        master_root_thread_id="",
+    )
+    assert snap_no_master["root_id"] == "root:peer"
+    root_node = next(n for n in snap_no_master["nodes"] if n["id"] == "root:peer")
+    assert root_node["kind"] == "root"
+    assert root_node["title"] == "beta-peer"
+
+    office_layout_js = (VISUALIZER_DIR / "static" / "office-layout.js").read_text(encoding="utf-8")
+    office_js = (VISUALIZER_DIR / "static" / "office.js").read_text(encoding="utf-8")
+    assert 'nid.indexOf("root:") === 0' in office_layout_js
+    assert 'nid.indexOf("root:") === 0' in office_js
+
+
+def test_visualizer_static_asset_integrity_and_sanitization() -> None:
+    static_dir = VISUALIZER_DIR / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+
+    script_srcs = re.findall(r'<script\s+src="/static/([^"]+)"', index_html)
+    assert script_srcs == [
+        "office-sprites.js",
+        "office-props.js",
+        "office-layout.js",
+        "office.js",
+        "app.js",
+    ]
+    link_hrefs = re.findall(r'<link[^>]+href="/static/([^"]+)"', index_html)
+    assert "styles.css" in link_hrefs
+    assert "office.css" in link_hrefs
+    assert "favicon.svg" in link_hrefs
+
+    for asset in script_srcs + link_hrefs:
+        assert (static_dir / asset).is_file(), f"Missing static asset referenced by index.html: {asset}"
+
+    for path in static_dir.iterdir():
+        if path.is_file() and path.suffix in {".html", ".js", ".css"}:
+            content = path.read_text(encoding="utf-8", errors="replace")
+            assert ".png" not in content.lower(), f"Unexpected PNG reference in {path.name}"
+
+    office_css = (static_dir / "office.css").read_text(encoding="utf-8")
+    assert ".office-exec-station" in office_css
+    assert ".office-coordinator-img" in office_css
+    office_sprites_js = (static_dir / "office-sprites.js").read_text(encoding="utf-8")
+    assert "/static/favicon.svg" in office_sprites_js

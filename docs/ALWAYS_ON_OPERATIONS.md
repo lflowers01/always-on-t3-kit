@@ -17,6 +17,8 @@ When a task arrives, spawn one or more worker threads for builds, test runs, web
 
 Route workers through your local `emulated-antigravity` (`gemproxy`) provider configured in `[connector]`.
 
+For unattended overnight supervision, run `python -B ~/.agents/skills/overnight-watch/scripts/t3_watch_ledger.py tick --sqlite --state-path ~/.t3/overnight-watch/night_state.json --no-new-projects --json` on each 15-minute tick instead of ad-hoc inline Python parsing. That tick persists per-thread state, enforces the 3-retry Stage-7 upstream-timeout cap (`BLOCKED_FOR_MORNING` with `HALF_OPEN` recovery once `gemproxy` is healthy), and flags Stage-7 Round 3+ `thermo-nuclear-code-quality-review` churn.
+
 ## 3. T3 server persistence (`always-on-server` mode)
 
 In `always-on-server` mode, `~/.t3/bin/run-t3-server.cmd` serves T3 on `:3773` under Windows Scheduled Task `AlwaysOnT3-Server` (customizable via `[t3].server_task_name`).
@@ -62,9 +64,12 @@ Keep all remote access inside your private Tailscale tailnet (for example `https
   - Agent Tree Visualizer (optional): `http://127.0.0.1:8448/`
   - `ntfy` alerts (optional): configured via `[notifications].ntfy_url`
 
-## 7. Remote Saved Environment access
+## 7. Remote Saved Environment and secondary PC thin-client access
 
-- **Phone or secondary desktop**: connect over Tailscale to `https://<your-host>.tailnet.ts.net` (or `http://<your-tailscale-ip>:3773`) as a T3 Saved Environment.
-- **Pairing hygiene**: never paste raw pairing tokens or QR payloads into chat logs or git commits.
-- **Health check**: run `python host/preflight_audit.py` to confirm T3 `:3773`, `gemproxy` `:48765`, Tailscale status, scheduled tasks (in `always-on-server` mode), RAM, and free disk space.
-- **Pre-push hygiene**: run `python scripts/scan_pii.py` and `pytest` before pushing changes.
+- **T3 Saved Environment (phone or secondary desktop):** Connect over Tailscale to `https://<your-host>.tailnet.ts.net` (or `http://<your-tailscale-ip>:3773`) as a T3 Saved Environment. No local proxy is needed on the client device.
+- **Browserless thin-client relay (optional, secondary Windows PC):** If you want local T3 Code or CLI agents on a laptop or secondary desktop to share your always-on host's `emulated-antigravity` (`gemproxy`) gateway over Tailscale without signing into a browser on the secondary machine, install `emulated-antigravity` separately (it is not bundled in this kit) and configure it in relay mode:
+  - Point the client at your host's Tailscale relay URL with `python gemproxy.py relay-connect <upstream_tailscale_url> <token>`, wire T3 Code with `python gemproxy.py setup-t3`, and run `gemproxy.py serve` locally on `http://127.0.0.1:48765`.
+  - If you run a Remote Connector Relay alongside `emulated-antigravity`, a thin-client bootstrap script (`install-client.ps1 -UpstreamUrl <upstream_tailscale_url> -Token <token>`) automates these steps: it verifies upstream `/health`, installs `agy.exe` if missing, locks the local install directory ACL to the current Windows user SID, writes `bin/agy.cmd`, runs `relay-connect` and `setup-t3`, and starts the local relay detached on `http://127.0.0.1:48765/health`.
+- **Pairing hygiene:** Never paste raw pairing tokens, relay tokens, or QR payloads into chat logs or git commits.
+- **Health check:** Run `python host/preflight_audit.py` to confirm T3 `:3773`, `gemproxy` `:48765`, Tailscale status, scheduled tasks (in `always-on-server` mode), RAM, and free disk space.
+- **Pre-push hygiene:** Run `python scripts/scan_pii.py` and `pytest` before pushing changes.

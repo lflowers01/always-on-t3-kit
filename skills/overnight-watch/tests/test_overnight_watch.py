@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -1454,13 +1455,26 @@ class TestSkillPackageAndEvals(unittest.TestCase):
         self.assertTrue(desc.startswith("Use when"), msg=f"Bad description prefix: {desc[:40]}")
         self.assertLessEqual(len(desc), 1024)
 
+        for token in (
+            "overnight_preflight.py",
+            "t3_watch_ledger.py",
+            "tick",
+            "verify-receipt",
+            "check-clashes",
+            "--no-new-projects",
+        ):
+            self.assertIn(token, text, msg=f"Missing {token} in SKILL.md")
+        ref_blob = "\n".join(
+            p.read_text(encoding="utf-8")
+            for p in sorted((SKILL_ROOT / "references").glob("*.md"))
+        )
         self.assertIn(
             "python ~/.agents/skills/overnight-watch/scripts/overnight_preflight.py",
-            text,
+            ref_blob,
         )
         self.assertIn(
             "python ~/.agents/skills/overnight-watch/scripts/t3_watch_ledger.py",
-            text,
+            ref_blob,
         )
         md_targets = [SKILL_MD, *sorted((SKILL_ROOT / "references").glob("*.md"))]
         bare_script_re = re.compile(
@@ -2116,6 +2130,7 @@ class TestSwarmTopologiesSiblingContractsAndReminders(unittest.TestCase):
     def test_38_reminder_targets_filters_waiting_bg_dnd_and_verified_complete(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             threads_path = Path(tmp) / "reminder_threads.json"
+            stalled_iso = (datetime.now(timezone.utc) - timedelta(minutes=45)).isoformat()
             payload = {
                 "currentThreadId": "sup-001",
                 "threads": [
@@ -2139,6 +2154,7 @@ class TestSwarmTopologiesSiblingContractsAndReminders(unittest.TestCase):
                         "threadId": "thr-1001",
                         "title": "Antigravity Cost Breakdown Accuracy",
                         "status": "running",
+                        "updatedAt": stalled_iso,
                         "couplingRho": 0.48,
                         "settled": False,
                         "pinned": False,
@@ -2148,6 +2164,7 @@ class TestSwarmTopologiesSiblingContractsAndReminders(unittest.TestCase):
                         "threadId": "mcp:launch:prod0001",
                         "title": "mesh-exporter \u00b7 6 disjoint mesh/texture exporter modules",
                         "status": "running",
+                        "updatedAt": stalled_iso,
                         "couplingRho": 0.15,
                         "settled": False,
                         "pinned": False,
@@ -2157,6 +2174,7 @@ class TestSwarmTopologiesSiblingContractsAndReminders(unittest.TestCase):
                         "threadId": "cons0001",
                         "title": "3D Sandbox Game",
                         "status": "running",
+                        "updatedAt": stalled_iso,
                         "settled": False,
                         "pinned": False,
                         "pendingBackgroundTasks": [],
@@ -2298,6 +2316,7 @@ class TestSwarmTopologiesSiblingContractsAndReminders(unittest.TestCase):
             root = Path(tmp)
             threads_path = root / "threads.json"
             contracts_path = root / "overlap_contracts.json"
+            stalled_iso = (datetime.now(timezone.utc) - timedelta(minutes=45)).isoformat()
             threads_path.write_text(
                 json.dumps(
                     {
@@ -2306,6 +2325,7 @@ class TestSwarmTopologiesSiblingContractsAndReminders(unittest.TestCase):
                                 "threadId": "thr-1001",
                                 "title": "Antigravity Cost Breakdown Accuracy",
                                 "status": "running",
+                                "updatedAt": stalled_iso,
                                 "couplingRho": 0.48,
                                 "settled": False,
                                 "pinned": False,
@@ -2315,6 +2335,7 @@ class TestSwarmTopologiesSiblingContractsAndReminders(unittest.TestCase):
                                 "threadId": "mcp:launch:prod0001",
                                 "title": "mesh-exporter \u00b7 6 disjoint mesh/texture exporter modules",
                                 "status": "running",
+                                "updatedAt": stalled_iso,
                                 "settled": False,
                                 "pinned": False,
                                 "pendingBackgroundTasks": [],
@@ -2323,6 +2344,7 @@ class TestSwarmTopologiesSiblingContractsAndReminders(unittest.TestCase):
                                 "threadId": "cons0001",
                                 "title": "3D Sandbox Game",
                                 "status": "running",
+                                "updatedAt": stalled_iso,
                                 "settled": False,
                                 "pinned": False,
                                 "pendingBackgroundTasks": [],
@@ -2393,17 +2415,18 @@ class TestSwarmTopologiesSiblingContractsAndReminders(unittest.TestCase):
             root = Path(tmp)
             threads_path = root / "eval4_threads.json"
             contracts_path = root / "eval4_repaired_contracts.json"
+            stalled_iso = (datetime.now(timezone.utc) - timedelta(minutes=45)).isoformat()
             threads_path.write_text(
                 json.dumps(
                     {
                         "threads": [
-                            {"threadId": "thr-1001", "title": "Antigravity Cost Breakdown Accuracy", "status": "running", "couplingRho": 0.48, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
-                            {"threadId": "mcp:launch:prod0001", "title": "mesh-exporter \u00b7 6 disjoint mesh/texture exporter modules", "status": "running", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
-                            {"threadId": "cons0001", "title": "3D Sandbox Game", "status": "running", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
-                            {"threadId": "mcp:launch:wait0001", "title": "bio-lit-review", "status": "waiting", "blockedOnThreadWait": True, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
-                            {"threadId": "mcp:launch:bg000001", "title": "sim-bot", "status": "running", "settled": False, "pinned": False, "pendingBackgroundTasks": [{"taskId": "bg-backtest-1"}]},
-                            {"threadId": "dnd00001", "title": "Study Exam 2 Weakest Question Type", "status": "running", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
-                            {"threadId": "mcp:launch:done0001", "title": "DirectorySearch", "status": "completed", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                            {"threadId": "thr-1001", "title": "Antigravity Cost Breakdown Accuracy", "status": "running", "updatedAt": stalled_iso, "couplingRho": 0.48, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                            {"threadId": "mcp:launch:prod0001", "title": "mesh-exporter \u00b7 6 disjoint mesh/texture exporter modules", "status": "running", "updatedAt": stalled_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                            {"threadId": "cons0001", "title": "3D Sandbox Game", "status": "running", "updatedAt": stalled_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                            {"threadId": "mcp:launch:wait0001", "title": "bio-lit-review", "status": "waiting", "updatedAt": stalled_iso, "blockedOnThreadWait": True, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                            {"threadId": "mcp:launch:bg000001", "title": "sim-bot", "status": "running", "updatedAt": stalled_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": [{"taskId": "bg-backtest-1"}]},
+                            {"threadId": "dnd00001", "title": "Study Exam 2 Weakest Question Type", "status": "running", "updatedAt": stalled_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                            {"threadId": "mcp:launch:done0001", "title": "DirectorySearch", "status": "completed", "updatedAt": stalled_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
                         ]
                     }
                 ),
@@ -2616,6 +2639,1197 @@ class TestAlwaysOnHostAndSecurityRegressions(unittest.TestCase):
             proc = _run_cli(PREFLIGHT_SCRIPT, ["baseline-git", str(inner), "--apply", "--json"], env=_ceiling_env(Path(td)))
             self.assertNotEqual(proc.returncode, 0)
             self.assertFalse(json.loads(proc.stdout)["safety_verified"])
+
+
+class TestOvernightWatchV4Upgrades(unittest.TestCase):
+    """Focused unit tests for aliases, watchdog auto-detect, verify-receipt, check-clashes, tick, and breakers."""
+
+    def test_45_studio_level_aliases_mega_and_roomy_shared(self) -> None:
+        import overnight_preflight as preflight
+        import t3_watch_ledger as ledger
+
+        for mod in (preflight, ledger):
+            self.assertEqual(mod.STUDIO_LEVEL_ALIASES.get("mega"), "roomy")
+            self.assertEqual(mod.STUDIO_LEVEL_ALIASES.get("roomy_shared"), "roomy")
+            self.assertEqual(mod.normalize_studio_level("mega"), "roomy")
+            self.assertEqual(mod.normalize_studio_level("MEGA"), "roomy")
+            self.assertEqual(mod.normalize_studio_level("roomy_shared"), "roomy")
+            self.assertEqual(mod.normalize_studio_level("Roomy_Shared"), "roomy")
+
+        with tempfile.TemporaryDirectory() as td:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            for alias_val, field_name in (("mega", "level"), ("roomy_shared", "pressure_band")):
+                sf = Path(td) / f"{alias_val}.json"
+                sf.write_text(json.dumps({"timestamp": now_iso, field_name: alias_val}), encoding="utf-8")
+                proc = _run_cli(
+                    PREFLIGHT_SCRIPT,
+                    ["telemetry", "--studio-status", str(sf), "--min-ram-gb", "0.01", "--min-commit-gb", "0.01", "--min-disk-gb", "0.01", "--json"],
+                )
+                self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+                data = json.loads(proc.stdout)
+                self.assertEqual(preflight.extract_telemetry_metrics(data)["studio_level"], "roomy")
+                self.assertEqual(ledger.extract_telemetry_metrics(data)["effective_tier"], "roomy")
+
+    def test_46_watchdog_auto_detection_of_default_host_status(self) -> None:
+        import argparse
+        import overnight_preflight as preflight
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_wd = Path(td) / "status.json"
+            fake_wd.write_text(
+                json.dumps({
+                    "timestamp": datetime.now(timezone.utc).isoformat(),
+                    "pressure_band": "roomy_shared",
+                    "new_spawns_allowed": True,
+                    "max_subagents_per_wave": 5,
+                }),
+                encoding="utf-8",
+            )
+            orig = preflight.DEFAULT_HOST_WATCHDOG_STATUS
+            try:
+                preflight.DEFAULT_HOST_WATCHDOG_STATUS = fake_wd
+                ns_auto = argparse.Namespace(
+                    studio_status=None, no_studio_status=False, drive=None, top=1,
+                    min_ram_gb=0.01, min_commit_gb=0.01, min_disk_gb=0.01,
+                    no_ram_cap=False, fail_on_blocked=False,
+                )
+                payload, rc = preflight.cmd_telemetry(ns_auto)
+                self.assertEqual(rc, 0)
+                studio = payload["studio_status"]
+                self.assertIsInstance(studio, dict)
+                self.assertTrue(studio["exists"])
+                self.assertTrue(studio["fresh"])
+                self.assertEqual(Path(studio["path"]).resolve(), fake_wd.resolve())
+                self.assertEqual(studio["reported_level"], "roomy_shared")
+
+                ns_off = argparse.Namespace(
+                    studio_status=None, no_studio_status=True, drive=None, top=1,
+                    min_ram_gb=0.01, min_commit_gb=0.01, min_disk_gb=0.01,
+                    no_ram_cap=False, fail_on_blocked=False,
+                )
+                payload_off, rc_off = preflight.cmd_telemetry(ns_off)
+                self.assertEqual(rc_off, 0)
+                self.assertIsNone(payload_off["studio_status"])
+            finally:
+                preflight.DEFAULT_HOST_WATCHDOG_STATUS = orig
+
+    def test_47_verify_receipt_clean_dirty_zero_delta_and_no_require_delta(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            env = _ceiling_env(root)
+            repo = root / "receipt_repo"
+            _init_git_repo_with_commit(repo, {"README.md": "base\n"}, env=env)
+            _run_git(repo, ["tag", "backup/pre-overnight-20261217"], env=env)
+
+            zero_proc = _run_cli(PREFLIGHT_SCRIPT, ["verify-receipt", str(repo), "--json"], env=env)
+            self.assertEqual(zero_proc.returncode, 2)
+            zero_data = json.loads(zero_proc.stdout)
+            self.assertFalse(zero_data["verified"])
+            self.assertTrue(zero_data["clean_tree"])
+            self.assertEqual(zero_data["baseline_ref"], "backup/pre-overnight-20261217")
+            self.assertEqual(zero_data["commit_count"], 0)
+            self.assertFalse(zero_data["has_commit_delta"])
+
+            noreq_proc = _run_cli(
+                PREFLIGHT_SCRIPT,
+                ["verify-receipt", str(repo), "--no-require-delta", "--json"],
+                env=env,
+            )
+            self.assertEqual(noreq_proc.returncode, 0, msg=noreq_proc.stderr)
+            self.assertTrue(json.loads(noreq_proc.stdout)["verified"])
+
+            (repo / "deliverable.py").write_text("VALUE = 1\n", encoding="utf-8")
+            _run_git(repo, ["add", "deliverable.py"], env=env)
+            _run_git(repo, ["commit", "-m", "feat: add deliverable"], env=env)
+
+            clean_proc = _run_cli(PREFLIGHT_SCRIPT, ["verify-receipt", str(repo), "--json"], env=env)
+            self.assertEqual(clean_proc.returncode, 0, msg=clean_proc.stderr)
+            clean_data = json.loads(clean_proc.stdout)
+            self.assertTrue(clean_data["verified"])
+            self.assertTrue(clean_data["clean_tree"])
+            self.assertEqual(clean_data["commit_count"], 1)
+            self.assertTrue(clean_data["has_commit_delta"])
+            self.assertIn("deliverable.py", clean_data["changed_files"])
+
+            (repo / "deliverable.py").write_text("VALUE = 2\n", encoding="utf-8")
+            dirty_proc = _run_cli(PREFLIGHT_SCRIPT, ["verify-receipt", str(repo), "--json"], env=env)
+            self.assertEqual(dirty_proc.returncode, 2)
+            dirty_data = json.loads(dirty_proc.stdout)
+            self.assertFalse(dirty_data["verified"])
+            self.assertFalse(dirty_data["clean_tree"])
+            self.assertGreaterEqual(len(dirty_data["dirty_files"]), 1)
+
+    def test_48_check_clashes_disjoint_and_conflicting_branches_read_only(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            env = _ceiling_env(root)
+            repo = root / "clash_repo"
+            base_sha = _init_git_repo_with_commit(repo, {"shared.txt": "line1\n", "base.txt": "ok\n"}, env=env)
+            default_branch = _run_git(repo, ["rev-parse", "--abbrev-ref", "HEAD"], env=env).stdout.strip()
+
+            for bname, fname, content in (
+                ("branch-a", "a_only.txt", "alpha\n"),
+                ("branch-b", "b_only.txt", "beta\n"),
+                ("branch-c", "shared.txt", "from branch c\n"),
+                ("branch-d", "shared.txt", "from branch d\n"),
+            ):
+                _run_git(repo, ["checkout", "-b", bname, default_branch], env=env)
+                (repo / fname).write_text(content, encoding="utf-8")
+                _run_git(repo, ["add", fname], env=env)
+                _run_git(repo, ["commit", "-m", f"commit on {bname}"], env=env)
+            _run_git(repo, ["checkout", default_branch], env=env)
+
+            status_before = _run_git(repo, ["status", "--porcelain"], env=env).stdout
+            cached_before = _run_git(repo, ["diff", "--cached", "--name-only"], env=env).stdout
+            head_before = _run_git(repo, ["rev-parse", "HEAD"], env=env).stdout.strip()
+            self.assertEqual(head_before, base_sha)
+
+            ok_proc = _run_cli(
+                PREFLIGHT_SCRIPT,
+                ["check-clashes", str(repo), "--branches", "branch-a,branch-b", "--json"],
+                env=env,
+            )
+            self.assertEqual(ok_proc.returncode, 0, msg=ok_proc.stderr)
+            ok_data = json.loads(ok_proc.stdout)
+            self.assertFalse(ok_data["has_clashes"])
+            self.assertEqual(ok_data["pairs_checked"], 1)
+            self.assertEqual(ok_data["clashes"], [])
+
+            bad_proc = _run_cli(
+                PREFLIGHT_SCRIPT,
+                ["check-clashes", str(repo), "--branches", "branch-c", "--branches", "branch-d", "--json"],
+                env=env,
+            )
+            self.assertEqual(bad_proc.returncode, 2)
+            bad_data = json.loads(bad_proc.stdout)
+            self.assertTrue(bad_data["has_clashes"])
+            self.assertEqual(bad_data["pairs_checked"], 1)
+            self.assertEqual(len(bad_data["clashes"]), 1)
+            self.assertIn("shared.txt", bad_data["clashes"][0]["conflicted_files"])
+
+            self.assertEqual(_run_git(repo, ["status", "--porcelain"], env=env).stdout, status_before)
+            self.assertEqual(_run_git(repo, ["diff", "--cached", "--name-only"], env=env).stdout, cached_before)
+            self.assertEqual(_run_git(repo, ["rev-parse", "HEAD"], env=env).stdout.strip(), head_before)
+
+    def test_49_tick_end_to_end_telemetry_no_new_projects_and_state_persistence(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            now_dt = datetime.now(timezone.utc)
+            stalled_iso = (now_dt - timedelta(minutes=45)).isoformat()
+            fresh_iso = (now_dt - timedelta(minutes=2)).isoformat()
+            tel_path = root / "telemetry.json"
+            threads_path = root / "threads.json"
+            state_path = root / "night_state.json"
+
+            tel_path.write_text(
+                json.dumps({
+                    "avail_ram_gb": 12.0, "avail_commit_gb": 20.0, "free_disk_gb": 40.0, "cpu_pct": 30.0,
+                    "studio_status": {"time": now_dt.isoformat(), "level": "mega", "fresh": True},
+                }),
+                encoding="utf-8",
+            )
+            threads_path.write_text(
+                json.dumps({
+                    "currentThreadId": "sup-1",
+                    "threads": [
+                        {"threadId": "sup-1", "title": "Overnight Watch Coordinator", "status": "running", "settled": False, "pinned": True, "pendingBackgroundTasks": []},
+                        {"threadId": "work-stalled", "title": "3D Tournament Engine", "status": "running", "updatedAt": stalled_iso, "head_sha": "abc1111", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "work-fresh", "title": "Compiler Backend Modules", "status": "running", "updatedAt": fresh_iso, "head_sha": "def2222", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "thread:subagent:done-1", "title": "L5 Skeptic", "relationshipToParent": "subagent", "status": "idle", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "study-1", "title": "Study Exam 2 Review", "status": "running", "updatedAt": stalled_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                    ],
+                }),
+                encoding="utf-8",
+            )
+
+            proc1 = _run_cli(
+                LEDGER_SCRIPT,
+                [
+                    "tick", "--threads", str(threads_path), "--telemetry-json", str(tel_path),
+                    "--state-path", str(state_path), "--skip-proxy-probe", "--json",
+                ],
+            )
+            self.assertEqual(proc1.returncode, 0, msg=proc1.stderr)
+            d1 = json.loads(proc1.stdout)
+            self.assertEqual(d1["command"], "tick")
+            self.assertEqual(d1["fence_epoch"], 1)
+            self.assertTrue(d1["state_persisted"])
+            self.assertTrue(d1["no_new_projects"])
+            self.assertFalse(d1["new_projects_allowed"])
+            self.assertTrue(d1["wave_gate"].get("new_projects_suppressed"))
+            self.assertEqual(d1["telemetry"]["effective_tier"], "roomy")
+            self.assertEqual(d1["settle_plan"]["settle_immediately_count"], 1)
+            self.assertEqual(d1["reminders"]["target_count"], 1)
+            self.assertEqual(d1["reminders"]["targets"][0]["threadId"], "work-stalled")
+
+            persisted = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertEqual(persisted["fence_epoch"], 1)
+            self.assertFalse(persisted["prev_paused"])
+            st_entry = persisted["threads"]["work-stalled"]
+            self.assertEqual(st_entry["last_head_sha"], "abc1111")
+            self.assertEqual(st_entry["nudge_count"], 1)
+            self.assertEqual(st_entry["consecutive_no_progress"], 0)
+            self.assertEqual(st_entry["breaker_state"], "CLOSED")
+            self.assertIsNotNone(st_entry["last_nudge_ts"])
+            self.assertEqual(len(st_entry["claimed_actions"]), 1)
+
+            proc2 = _run_cli(
+                LEDGER_SCRIPT,
+                [
+                    "tick", "--threads", str(threads_path), "--telemetry-json", str(tel_path),
+                    "--state-path", str(state_path), "--allow-new-projects", "--skip-proxy-probe", "--json",
+                ],
+            )
+            self.assertEqual(proc2.returncode, 0, msg=proc2.stderr)
+            d2 = json.loads(proc2.stdout)
+            self.assertEqual(d2["fence_epoch"], 2)
+            self.assertFalse(d2["no_new_projects"])
+            self.assertTrue(d2["new_projects_allowed"])
+
+    def test_50_outside_repo_guard_rejects_night_state_inside_git_repo(self) -> None:
+        import t3_watch_ledger as ledger
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            env = _ceiling_env(root)
+            repo = root / "watched_repo"
+            _init_git_repo_with_commit(repo, {"app.py": "x = 1\n"}, env=env)
+
+            bad_state = repo / "night_state.json"
+            nested_state = repo / "nested" / "night_state.json"
+            with self.assertRaises(ValueError):
+                ledger.save_night_state(bad_state, ledger.default_night_state())
+            with self.assertRaises(ValueError):
+                ledger.save_night_state(nested_state, ledger.default_night_state())
+            self.assertFalse(bad_state.exists())
+            self.assertFalse(nested_state.exists())
+
+            threads_path = root / "threads.json"
+            threads_path.write_text(json.dumps({"threads": []}), encoding="utf-8")
+            proc = _run_cli(
+                LEDGER_SCRIPT,
+                ["tick", "--threads", str(threads_path), "--state-path", str(bad_state), "--skip-proxy-probe", "--json"],
+                env=env,
+            )
+            self.assertNotEqual(proc.returncode, 0)
+            self.assertFalse(bad_state.exists())
+
+    def test_51_stall_thrash_nudges_and_human_wait_exclusions(self) -> None:
+        import t3_watch_ledger as ledger
+
+        with tempfile.TemporaryDirectory() as td:
+            now_ts = datetime(2026, 12, 17, 6, 0, 0, tzinfo=timezone.utc).timestamp()
+            stalled_iso = datetime.fromtimestamp(now_ts - 45 * 60, tz=timezone.utc).isoformat()
+            fresh_iso = datetime.fromtimestamp(now_ts - 5 * 60, tz=timezone.utc).isoformat()
+            threads_path = Path(td) / "threads.json"
+            threads_path.write_text(
+                json.dumps({
+                    "threads": [
+                        {"threadId": "t-stalled", "title": "Stalled Work", "status": "running", "updatedAt": stalled_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "t-thrash", "title": "Thrashing Work", "status": "running", "updatedAt": fresh_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "t-active", "title": "Healthy Active Work", "status": "running", "updatedAt": fresh_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "t-wait-child", "title": "Waiting Child", "status": "running", "updatedAt": stalled_iso, "blockedOnThreadWait": True, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "t-bg", "title": "Pending BG", "status": "running", "updatedAt": stalled_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": [{"taskId": "bg-1"}]},
+                        {"threadId": "t-approval", "title": "Needs Approval", "status": "running", "updatedAt": stalled_iso, "pendingApprovalCount": 1, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "t-plan", "title": "Plan Mode", "status": "running", "updatedAt": stalled_iso, "interactionMode": "plan", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "t-dnd", "title": "Study Exam 3", "status": "running", "updatedAt": stalled_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "t-done", "title": "Finished Work", "status": "completed", "updatedAt": stalled_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            state = ledger.default_night_state(now_ts)
+            state["threads"]["t-thrash"] = {
+                "last_activity_ts": now_ts - 5 * 60,
+                "last_head_sha": "same",
+                "nudge_count": 0,
+                "consecutive_no_progress": 2,
+                "breaker_state": "CLOSED",
+                "last_nudge_ts": None,
+                "claimed_actions": [],
+            }
+            res = ledger.build_reminder_targets(threads_path, night_state=state, now_ts=now_ts)
+            targets = _extract_reminder_targets_map(res)
+            self.assertEqual(set(targets.keys()), {"t-stalled", "t-thrash"})
+            self.assertIn("idle_45m", targets["t-stalled"]["stall_reason"])
+            self.assertIn("no_progress_3_ticks", targets["t-thrash"]["stall_reason"])
+
+            skipped = _extract_skipped_map(res)
+            self.assertEqual(_extract_skip_reason(skipped["t-active"]), "active_not_stalled")
+            self.assertEqual(_extract_skip_reason(skipped["t-wait-child"]), "waiting_on_delegated_children")
+            self.assertEqual(_extract_skip_reason(skipped["t-bg"]), "reactive_pending_background_tasks")
+            self.assertEqual(_extract_skip_reason(skipped["t-approval"]), "waiting_on_delegated_children")
+            self.assertEqual(_extract_skip_reason(skipped["t-plan"]), "do_not_disturb_interactive")
+            self.assertEqual(_extract_skip_reason(skipped["t-dnd"]), "do_not_disturb_interactive")
+            self.assertEqual(_extract_skip_reason(skipped["t-done"]), "not_running_turn")
+
+    def test_52_per_thread_circuit_breaker_trip_and_recovery_lifecycle(self) -> None:
+        import t3_watch_ledger as ledger
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            threads_path = root / "threads.json"
+            tel_path = root / "tel.json"
+            state_path = root / "night_state.json"
+            tel_path.write_text(
+                json.dumps({"avail_ram_gb": 12.0, "avail_commit_gb": 20.0, "free_disk_gb": 40.0, "cpu_pct": 20.0}),
+                encoding="utf-8",
+            )
+            t0 = datetime(2026, 12, 17, 5, 0, 0, tzinfo=timezone.utc).timestamp()
+            stalled_iso = datetime.fromtimestamp(t0 - 45 * 60, tz=timezone.utc).isoformat()
+
+            def write_thread(updated_iso: str, sha: str) -> None:
+                threads_path.write_text(
+                    json.dumps({
+                        "threads": [{
+                            "threadId": "t-breaker", "title": "3D Solver", "status": "running",
+                            "updatedAt": updated_iso, "head_sha": sha,
+                            "settled": False, "pinned": False, "pendingBackgroundTasks": [],
+                        }]
+                    }),
+                    encoding="utf-8",
+                )
+
+            write_thread(stalled_iso, "sha-1")
+            for expected_nudge in (1, 2, 3):
+                rep = ledger.run_tick(
+                    threads_path, telemetry_path=tel_path, state_path=state_path,
+                    skip_proxy_probe=True, now_ts=t0 + (expected_nudge - 1) * 900,
+                )
+                self.assertEqual(rep["reminders"]["target_count"], 1)
+                self.assertEqual(rep["reminders"]["targets"][0]["nudge_count"], expected_nudge)
+                self.assertEqual(rep["reminders"]["targets"][0]["breaker_state"], "CLOSED")
+
+            rep4 = ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                skip_proxy_probe=True, now_ts=t0 + 3 * 900,
+            )
+            self.assertEqual(rep4["reminders"]["target_count"], 0)
+            self.assertEqual(len(rep4["blocked_for_morning"]), 1)
+            self.assertEqual(rep4["blocked_for_morning"][0]["status_tag"], "BLOCKED_FOR_MORNING")
+            self.assertEqual(rep4["blocked_for_morning"][0]["breaker_state"], "OPEN")
+            self.assertTrue(any(a.get("code") == "THREAD_BLOCKED_FOR_MORNING" for a in rep4["alerts"]))
+            skipped4 = _extract_skipped_map(rep4["reminders"])
+            self.assertEqual(_extract_skip_reason(skipped4["t-breaker"]), "circuit_breaker_open_blocked_for_morning")
+
+            t_rec1 = t0 + 4 * 900
+            write_thread(datetime.fromtimestamp(t_rec1 - 60, tz=timezone.utc).isoformat(), "sha-2")
+            ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                skip_proxy_probe=True, now_ts=t_rec1,
+            )
+            st_half = ledger.load_night_state(state_path)["threads"]["t-breaker"]
+            self.assertEqual(st_half["breaker_state"], "HALF_OPEN")
+            self.assertEqual(st_half["nudge_count"], 0)
+
+            t_rec2 = t0 + 5 * 900
+            write_thread(datetime.fromtimestamp(t_rec2 - 30, tz=timezone.utc).isoformat(), "sha-3")
+            ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                skip_proxy_probe=True, now_ts=t_rec2,
+            )
+            st_closed = ledger.load_night_state(state_path)["threads"]["t-breaker"]
+            self.assertEqual(st_closed["breaker_state"], "CLOSED")
+
+    def test_53_global_proxy_and_sso_breaker_suppresses_nudges_and_waves(self) -> None:
+        import http.server
+        import threading
+        import t3_watch_ledger as ledger
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            threads_path = root / "threads.json"
+            tel_path = root / "tel.json"
+            state_path = root / "night_state.json"
+            now_ts = datetime(2026, 12, 17, 6, 0, 0, tzinfo=timezone.utc).timestamp()
+            stalled_iso = datetime.fromtimestamp(now_ts - 45 * 60, tz=timezone.utc).isoformat()
+            threads_path.write_text(
+                json.dumps({
+                    "threads": [{
+                        "threadId": "t-work", "title": "3D Solver", "status": "running",
+                        "updatedAt": stalled_iso, "settled": False, "pinned": False, "pendingBackgroundTasks": [],
+                    }]
+                }),
+                encoding="utf-8",
+            )
+            tel_path.write_text(
+                json.dumps({"avail_ram_gb": 12.0, "avail_commit_gb": 20.0, "free_disk_gb": 40.0, "cpu_pct": 25.0}),
+                encoding="utf-8",
+            )
+
+            rep_probe = ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                allow_new_projects=True, now_ts=now_ts,
+                probe_fn=lambda _url: (False, "proxy_probe_failed:ConnectionRefusedError"),
+            )
+            self.assertEqual(rep_probe["global_breaker"]["state"], "OPEN")
+            self.assertTrue(rep_probe["global_breaker"]["tripped"])
+            self.assertEqual(rep_probe["global_breaker"]["alert"]["severity"], "P0")
+            self.assertEqual(rep_probe["reminders"]["target_count"], 0)
+            self.assertEqual(_extract_skip_reason(_extract_skipped_map(rep_probe["reminders"])["t-work"]), "global_provider_breaker_open")
+            self.assertEqual(rep_probe["wave_gate"]["action"], "hold_global_provider_breaker_open")
+            self.assertFalse(rep_probe["wave_gate"]["admit_allowed"])
+            self.assertFalse(rep_probe["new_projects_allowed"])
+
+            tel_sso = root / "tel_sso.json"
+            tel_sso.write_text(
+                json.dumps({
+                    "avail_ram_gb": 12.0, "avail_commit_gb": 20.0, "free_disk_gb": 40.0, "cpu_pct": 25.0,
+                    "connector": {"sso_reauth_needed": True},
+                }),
+                encoding="utf-8",
+            )
+            rep_sso = ledger.run_tick(
+                threads_path, telemetry_path=tel_sso, state_path=root / "sso_state.json",
+                skip_proxy_probe=True, allow_new_projects=True, now_ts=now_ts,
+            )
+            self.assertEqual(rep_sso["global_breaker"]["state"], "OPEN")
+            self.assertEqual(rep_sso["alerts"][0]["severity"], "P0")
+            self.assertEqual(rep_sso["reminders"]["target_count"], 0)
+            self.assertFalse(rep_sso["wave_gate"]["admit_allowed"])
+
+            body_holder = {"payload": json.dumps({"status": "signed_out"})}
+
+            class _HealthHandler(http.server.BaseHTTPRequestHandler):
+                def do_GET(self) -> None:
+                    raw = body_holder["payload"].encode("utf-8")
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(raw)))
+                    self.end_headers()
+                    self.wfile.write(raw)
+
+                def log_message(self, _fmt: str, *_args: Any) -> None:
+                    return
+
+            server = http.server.HTTPServer(("127.0.0.1", 0), _HealthHandler)
+            port = server.server_address[1]
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                url = f"http://127.0.0.1:{port}/health"
+                http_state = root / "http_state.json"
+                r_bad = ledger.run_tick(
+                    threads_path, telemetry_path=tel_path, state_path=http_state,
+                    proxy_health_url=url, now_ts=now_ts,
+                )
+                self.assertEqual(r_bad["global_breaker"]["state"], "OPEN")
+                body_holder["payload"] = json.dumps({"ok": True})
+                r_half = ledger.run_tick(
+                    threads_path, telemetry_path=tel_path, state_path=http_state,
+                    proxy_health_url=url, now_ts=now_ts + 60,
+                )
+                self.assertEqual(r_half["global_breaker"]["state"], "HALF_OPEN")
+                r_closed = ledger.run_tick(
+                    threads_path, telemetry_path=tel_path, state_path=http_state,
+                    proxy_health_url=url, now_ts=now_ts + 120,
+                )
+                self.assertEqual(r_closed["global_breaker"]["state"], "CLOSED")
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_54_build_reminder_message_four_lines_and_zero_em_dashes(self) -> None:
+        import t3_watch_ledger as ledger
+
+        fake_user_dir = "/" + "home" + "/" + "tester/exports"
+        variants = [
+            ledger._build_reminder_message(
+                recommended_topology="dag_swarm", publicity_gate="local_only_hold",
+                sibling_links=[], no_ram_cap=False, stall_reason=f"idle_45m{EM_DASH_CHAR}check",
+            ),
+            ledger._build_reminder_message(
+                recommended_topology="tournament", publicity_gate="preserve_existing_permissions",
+                sibling_links=[{
+                    "role": "consumer", "access_mode": "read_only_import",
+                    "shared_export_dir": fake_user_dir, "peer_thread_id": "prod-1",
+                    "consumer_write_set": ["~/projects/scene-viewer"],
+                }],
+                no_ram_cap=True, stall_reason="no_progress_3_ticks",
+            ),
+            ledger._build_reminder_message(
+                recommended_topology="scout_synth", publicity_gate="preserve_existing_permissions",
+                sibling_links=[{
+                    "role": "producer", "access_mode": "read_write_export",
+                    "shared_export_dir": "~/exports/shared", "peer_thread_id": "cons-1",
+                    "producer_write_set": ["~/projects/exporter"],
+                }],
+                no_ram_cap=False, stall_reason="idle_30m",
+            ),
+        ]
+        for msg in variants:
+            self.assertEqual(len(msg.splitlines()), 4, msg=f"Expected 4 lines, got: {msg!r}")
+            self.assertNotIn(EM_DASH_CHAR, msg)
+            self.assertIsNone(USER_PATH_LEAK_RE.search(msg))
+
+    def test_55_upstream_timeout_parked_thread_half_open_recovery_after_cooldown(self) -> None:
+        import t3_watch_ledger as ledger
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            threads_path = root / "threads.json"
+            tel_path = root / "tel.json"
+            state_path = root / "night_state.json"
+            tel_path.write_text(
+                json.dumps({"avail_ram_gb": 12.0, "avail_commit_gb": 20.0, "free_disk_gb": 40.0, "cpu_pct": 25.0}),
+                encoding="utf-8",
+            )
+            t0 = datetime(2026, 12, 17, 4, 0, 0, tzinfo=timezone.utc).timestamp()
+            parked_iso = datetime.fromtimestamp(t0 - 10 * 60, tz=timezone.utc).isoformat()
+            threads_path.write_text(
+                json.dumps({
+                    "threads": [
+                        {
+                            "threadId": "t-outlook-mcp",
+                            "title": "Build Outlook MCP Connector",
+                            "status": "completed",
+                            "updatedAt": parked_iso,
+                            "lastMessage": "Halted on R27 after 6 upstream 10-minute provider retry timeout errors (attempt exceeded 360s).",
+                            "settled": False, "pinned": False, "pendingBackgroundTasks": [],
+                        },
+                        {
+                            "threadId": "t-tripped-open",
+                            "title": "Build Gmail MCP Connector",
+                            "status": "running",
+                            "updatedAt": parked_iso,
+                            "lastError": "502 Bad Gateway getaddrinfo EAI_AGAIN",
+                            "settled": False, "pinned": False, "pendingBackgroundTasks": [],
+                        },
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            seed_state = ledger.default_night_state(t0 - 600)
+            seed_state["threads"]["t-tripped-open"] = {
+                "last_activity_ts": t0 - 600, "last_head_sha": "sha-0", "nudge_count": 3,
+                "consecutive_no_progress": 3, "breaker_state": "OPEN", "last_nudge_ts": t0 - 600,
+                "claimed_actions": [], "upstream_timeout_parked": True, "upstream_parked_at": t0 - 600,
+                "upstream_recovery_count": 0, "last_upstream_recovery_ts": None,
+            }
+            ledger.save_night_state(state_path, seed_state)
+
+            rep_down = ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                now_ts=t0, probe_fn=lambda _u: (False, "proxy_http_502"),
+            )
+            self.assertEqual(rep_down["global_breaker"]["state"], "OPEN")
+            self.assertEqual(rep_down["upstream_recoveries"], [])
+            self.assertEqual(rep_down["reminders"]["target_count"], 0)
+
+            rep_cool = ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                now_ts=t0 + 10 * 60, probe_fn=lambda _u: (True, None),
+            )
+            self.assertNotEqual(rep_cool["global_breaker"]["state"], "OPEN")
+            self.assertEqual(rep_cool["upstream_recoveries"], [])
+            sk_cool = _extract_skipped_map(rep_cool["reminders"])
+            self.assertEqual(_extract_skip_reason(sk_cool["t-outlook-mcp"]), "upstream_recovery_cooldown_pending")
+            self.assertEqual(_extract_skip_reason(sk_cool["t-tripped-open"]), "upstream_recovery_cooldown_pending")
+
+            rep_rec = ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                now_ts=t0 + 25 * 60, probe_fn=lambda _u: (True, None),
+            )
+            self.assertEqual(len(rep_rec["upstream_recoveries"]), 2)
+            rec_by_id = {x["threadId"]: x for x in rep_rec["upstream_recoveries"]}
+            self.assertEqual(set(rec_by_id.keys()), {"t-outlook-mcp", "t-tripped-open"})
+            for tid in ("t-outlook-mcp", "t-tripped-open"):
+                act = rec_by_id[tid]
+                self.assertEqual(act["action"], "upstream_half_open_recovery")
+                self.assertEqual(act["breaker_state"], "HALF_OPEN")
+                self.assertEqual(act["send_mode"], "auto")
+                self.assertEqual(act["upstream_recovery_count"], 1)
+                self.assertEqual(act["max_upstream_recoveries"], 2)
+                self.assertEqual(len(act["reminder_message"].splitlines()), 4)
+                self.assertNotIn(EM_DASH_CHAR, act["reminder_message"])
+            persisted = ledger.load_night_state(state_path)["threads"]
+            self.assertEqual(persisted["t-outlook-mcp"]["breaker_state"], "HALF_OPEN")
+            self.assertEqual(persisted["t-outlook-mcp"]["upstream_recovery_count"], 1)
+            self.assertEqual(persisted["t-tripped-open"]["breaker_state"], "HALF_OPEN")
+            self.assertEqual(persisted["t-tripped-open"]["upstream_recovery_count"], 1)
+
+    def test_56_upstream_timeout_recovery_caps_at_max_upstream_recoveries(self) -> None:
+        import t3_watch_ledger as ledger
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            threads_path = root / "threads.json"
+            tel_path = root / "tel.json"
+            state_path = root / "night_state.json"
+            tel_path.write_text(
+                json.dumps({"avail_ram_gb": 12.0, "avail_commit_gb": 20.0, "free_disk_gb": 40.0, "cpu_pct": 20.0}),
+                encoding="utf-8",
+            )
+            t0 = datetime(2026, 12, 17, 3, 0, 0, tzinfo=timezone.utc).timestamp()
+            parked_iso = datetime.fromtimestamp(t0 - 35 * 60, tz=timezone.utc).isoformat()
+            threads_path.write_text(
+                json.dumps({
+                    "threads": [{
+                        "threadId": "t-cap", "title": "Connector Build", "status": "failed",
+                        "updatedAt": parked_iso, "lastError": "upstream timeout: attempt exceeded 360s",
+                        "settled": False, "pinned": False, "pendingBackgroundTasks": [],
+                    }]
+                }),
+                encoding="utf-8",
+            )
+
+            r1 = ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                now_ts=t0, probe_fn=lambda _u: (True, None),
+            )
+            self.assertEqual(len(r1["upstream_recoveries"]), 1)
+            self.assertEqual(r1["upstream_recoveries"][0]["upstream_recovery_count"], 1)
+
+            r_mid = ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                now_ts=t0 + 15 * 60, probe_fn=lambda _u: (True, None),
+            )
+            self.assertEqual(len(r_mid["upstream_recoveries"]), 0)
+            self.assertEqual(_extract_skip_reason(_extract_skipped_map(r_mid["reminders"])["t-cap"]), "upstream_recovery_cooldown_pending")
+
+            r2 = ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                now_ts=t0 + 30 * 60, probe_fn=lambda _u: (True, None),
+            )
+            self.assertEqual(len(r2["upstream_recoveries"]), 1)
+            self.assertEqual(r2["upstream_recoveries"][0]["upstream_recovery_count"], 2)
+
+            r3 = ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                now_ts=t0 + 65 * 60, probe_fn=lambda _u: (True, None),
+            )
+            self.assertEqual(len(r3["upstream_recoveries"]), 0)
+            self.assertEqual(r3["reminders"]["target_count"], 0)
+            self.assertEqual(len(r3["blocked_for_morning"]), 1)
+            self.assertEqual(r3["blocked_for_morning"][0]["block_reason"], "upstream_recovery_cap_reached")
+            self.assertEqual(r3["blocked_for_morning"][0]["breaker_state"], "OPEN")
+            self.assertEqual(_extract_skip_reason(_extract_skipped_map(r3["reminders"])["t-cap"]), "upstream_recovery_cap_reached")
+            self.assertTrue(any(a.get("code") == "THREAD_BLOCKED_FOR_MORNING" for a in r3["alerts"]))
+
+    def test_57_upstream_recovery_never_wakes_human_wait_dnd_or_pinned_threads(self) -> None:
+        import t3_watch_ledger as ledger
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            threads_path = root / "threads.json"
+            tel_path = root / "tel.json"
+            state_path = root / "night_state.json"
+            tel_path.write_text(
+                json.dumps({"avail_ram_gb": 12.0, "avail_commit_gb": 20.0, "free_disk_gb": 40.0, "cpu_pct": 20.0}),
+                encoding="utf-8",
+            )
+            t0 = datetime(2026, 12, 17, 5, 0, 0, tzinfo=timezone.utc).timestamp()
+            old_iso = datetime.fromtimestamp(t0 - 60 * 60, tz=timezone.utc).isoformat()
+            threads_path.write_text(
+                json.dumps({
+                    "threads": [
+                        {"threadId": "t-signoff", "title": "Release Prep", "status": "completed", "updatedAt": old_iso, "lastMessage": "After a 502 timeout earlier, ready for your sign-off to go public.", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "t-mfa", "title": "Vault Setup", "status": "idle", "updatedAt": old_iso, "lastMessage": "Hit 10-minute timeout then MFA CAPTCHA challenge required.", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "t-waiting", "title": "Destructive Migration", "status": "waiting", "updatedAt": old_iso, "lastError": "provider retry timeout", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "t-approval", "title": "Delete Prod Table", "status": "idle", "updatedAt": old_iso, "pendingApprovalCount": 1, "lastError": "getaddrinfo timeout", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "t-pinned", "title": "Pinned Executive Thread", "status": "idle", "updatedAt": old_iso, "lastError": "502 Bad Gateway", "settled": False, "pinned": True, "pendingBackgroundTasks": []},
+                        {"threadId": "t-dnd-study", "title": "CS 252 Lab 4", "status": "completed", "updatedAt": old_iso, "lastError": "upstream timeout 10-minute", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                        {"threadId": "t-dnd-id", "title": "Explicit DND Thread", "status": "completed", "updatedAt": old_iso, "lastError": "attempt exceeded 360s", "settled": False, "pinned": False, "pendingBackgroundTasks": []},
+                    ]
+                }),
+                encoding="utf-8",
+            )
+
+            rep = ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                dnd_ids=["t-dnd-id"], now_ts=t0, probe_fn=lambda _u: (True, None),
+            )
+            self.assertEqual(rep["upstream_recoveries"], [])
+            self.assertEqual(rep["reminders"]["target_count"], 0)
+            skipped = _extract_skipped_map(rep["reminders"])
+            self.assertEqual(_extract_skip_reason(skipped["t-signoff"]), "human_decision_wait")
+            self.assertEqual(_extract_skip_reason(skipped["t-mfa"]), "human_decision_wait")
+            self.assertEqual(_extract_skip_reason(skipped["t-waiting"]), "waiting_on_delegated_children")
+            self.assertEqual(_extract_skip_reason(skipped["t-approval"]), "waiting_on_delegated_children")
+            self.assertEqual(_extract_skip_reason(skipped["t-pinned"]), "do_not_disturb_interactive")
+            self.assertEqual(_extract_skip_reason(skipped["t-dnd-study"]), "do_not_disturb_interactive")
+            self.assertEqual(_extract_skip_reason(skipped["t-dnd-id"]), "do_not_disturb_interactive")
+
+
+class TestMorningHtmlGenerator(unittest.TestCase):
+    """Tests for deterministic morning-html generation and morning-table --html-out."""
+
+    def test_58_morning_html_escaping_safe_links_zero_cdns_and_zero_em_dashes(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            md_path = root / "handoff.md"
+            html_path = root / "handoff.html"
+            md_content = (
+                f"# Morning <script>alert(1)</script> Report {EM_DASH_CHAR} 2026-12-17\n\n"
+                f"**Status:** `RED` | `08:05 EST` handoff | `2` verified | `1` P0 alert | `1` waiting on you\n\n"
+                f"Lead with <b>raw html</b> {EM_DASH_CHAR} and [safe web](https://example.com/status?a=1&b=2) "
+                f"plus [bad js](javascript:alert(1)) and [bad file](file:///etc/passwd).\n\n"
+                "## 1. Decisions Waiting on You\n\n"
+                f"- **[Thread <img src=x onerror=alert(1)>](t3-thread://v2/proj-1/mcp:launch:abc123):** "
+                f"Stalled {EM_DASH_CHAR} needs review. **Recommendation:** Approve `v2` & deploy.\n\n"
+                "## 2. Verified Deliverables\n\n"
+                "| Thread | Commit | Verification |\n"
+                "| --- | --- | --- |\n"
+                "| [Repo A \\| Main](t3-thread://v2/proj-1/mcp:launch:def456) | `abc1234` | `10/10` tests & `<ok>` |\n\n"
+                "## 3. Blocked / Incidents\n\n"
+                "- **Provider Timeout (`BLOCKED_FOR_MORNING`):** [Blocked Thread](t3-thread://v2/proj-1/mcp:launch:xyz789) "
+                "hit 502; [bad data](data:text/html,<script>alert(2)</script>).\n"
+                "- **Host Services:** `gemproxy` is `HTTP 200 ready`. Zero P0 alerts fired.\n"
+            )
+            md_path.write_text(md_content, encoding="utf-8")
+            proc = _run_cli(
+                LEDGER_SCRIPT,
+                ["morning-html", "--markdown", str(md_path), "--output", str(html_path), "--json"],
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            rep = json.loads(proc.stdout)
+            self.assertEqual(rep["command"], "morning-html")
+            self.assertEqual(rep["status"], "RED")
+            self.assertEqual(rep["output"], str(html_path))
+            self.assertTrue(html_path.is_file())
+
+            rendered = html_path.read_text(encoding="utf-8")
+            self.assertNotIn(EM_DASH_CHAR, rendered)
+            self.assertNotIn("<script>", rendered.lower())
+            self.assertNotIn("<img ", rendered.lower())
+            self.assertNotIn("javascript:", rendered.lower())
+            self.assertNotIn("data:text/html", rendered.lower())
+            self.assertNotIn("file:///", rendered.lower())
+            self.assertNotIn("<link ", rendered.lower())
+            self.assertNotIn("@import", rendered.lower())
+            self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", rendered)
+            self.assertIn("color-scheme: light dark;", rendered)
+            self.assertIn("@media (prefers-color-scheme: dark)", rendered)
+            self.assertIn('class="status-pill block">STATUS: RED</span>', rendered)
+            self.assertIn('href="t3-thread://v2/proj-1/mcp:launch:abc123"', rendered)
+            self.assertIn('href="t3-thread://v2/proj-1/mcp:launch:def456"', rendered)
+            self.assertIn('href="https://example.com/status?a=1&amp;b=2"', rendered)
+            self.assertIn("Repo A | Main", rendered)
+            self.assertIn('class="tag-block">BLOCKED_FOR_MORNING</span>', rendered)
+            self.assertIn('class="incident healthy"', rendered)
+
+    def test_59_morning_html_round_trip_smoke_on_synthetic_handoff_report(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            ref_md = Path(td) / "overnight-handoff-synthetic.md"
+            ref_md.write_text(
+                "\n".join([
+                    "# Overnight Watch Morning Report (2026-12-17)",
+                    "",
+                    "**Status:** `YELLOW` | `6` ticks (`22:00-08:00`) | `2` verified | `2` waiting on you | `1` blocked | `0` P0 alerts | `1` DND untouched",
+                    "",
+                    "## 1. Decisions Waiting on You",
+                    "",
+                    "- **[Repo Alpha](t3-thread://v2/proj-alpha/mcp:thr-alpha-01):** Needs merge approval. **Recommendation:** Merge to main.",
+                    "- **[Repo Beta](t3-thread://v2/proj-beta/mcp:thr-beta-02):** Non-critical warning. **Recommendation:** Review diff.",
+                    "",
+                    "## 2. Verified Deliverables",
+                    "",
+                    "| Thread | Commit / Receipt | Verification |",
+                    "| --- | --- | --- |",
+                    "| [Repo Alpha](t3-thread://v2/proj-alpha/mcp:thr-alpha-01) | `abc1234` (`verify-receipt: PASS`) | `24/24` tests clean |",
+                    "",
+                    "## 3. Blocked / Incidents",
+                    "",
+                    "- **Tripped Circuit Breaker (`BLOCKED_FOR_MORNING`):** [Repo Gamma](t3-thread://v2/proj-gamma/mcp:thr-gamma-03) tripped `OPEN` after `3/3` nudges.",
+                    "- **Host Services:** `gemproxy` is `HTTP 200 ready`. Zero P0 alerts fired.",
+                    "",
+                    "## 4. Telemetry & Sidebar Footer",
+                    "",
+                    "| Metric | Value | Notes |",
+                    "| --- | --- | --- |",
+                    "| avail_ram_gb | 12.4 | Gate threshold >= 3.5 GB |",
+                    "| avail_commit_gb | 24.8 | Gate threshold >= 8.0 GB |",
+                    "| free_disk_gb | 38.2 | Gate threshold >= 15.0 GB |",
+                    "| total_unsettled_threads | 6 | Active sidebar threads |",
+                    "",
+                ]),
+                encoding="utf-8",
+            )
+            out_html = Path(td) / "overnight-handoff-synthetic.smoke.html"
+            proc = _run_cli(
+                LEDGER_SCRIPT,
+                ["morning-html", "--markdown", str(ref_md), "--output", str(out_html), "--json"],
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            rep = json.loads(proc.stdout)
+            self.assertEqual(rep["command"], "morning-html")
+            self.assertEqual(rep["status"], "YELLOW")
+            self.assertEqual(rep["section_count"], 4)
+            self.assertGreater(rep["bytes_written"], 2000)
+            self.assertTrue(out_html.is_file())
+            doc = out_html.read_text(encoding="utf-8")
+            self.assertTrue(doc.startswith("<!DOCTYPE html>"))
+            self.assertNotIn(EM_DASH_CHAR, doc)
+            self.assertNotIn("<script", doc.lower())
+            self.assertIn("STATUS: YELLOW", doc)
+            self.assertIn('href="t3-thread://v2/proj-alpha/mcp:thr-alpha-01"', doc)
+            self.assertIn('class="tag-block">BLOCKED_FOR_MORNING</span>', doc)
+            self.assertIn('class="incident healthy"', doc)
+
+    def test_60_morning_table_html_out_and_metrics_json_merge(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            threads_path = root / "threads.json"
+            tel_path = root / "tel.json"
+            metrics_out = root / "morning_metrics.json"
+            md_out = root / "morning_ledger.md"
+            html_out = root / "morning_ledger.html"
+            threads_path.write_text(
+                json.dumps({
+                    "threads": [
+                        {
+                            "threadId": "mcp:launch:work1",
+                            "title": "Build Demo Service",
+                            "status": "running",
+                            "settled": False,
+                            "pinned": False,
+                            "pendingBackgroundTasks": [],
+                        }
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            tel_path.write_text(
+                json.dumps({"avail_ram_gb": 18.5, "avail_commit_gb": 22.0, "free_disk_gb": 34.25}),
+                encoding="utf-8",
+            )
+            proc = _run_cli(
+                LEDGER_SCRIPT,
+                [
+                    "morning-table",
+                    "--threads", str(threads_path),
+                    "--telemetry-json", str(tel_path),
+                    "--metrics-out", str(metrics_out),
+                    "--output", str(md_out),
+                    "--html-out", str(html_out),
+                    "--json",
+                ],
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+            rep = json.loads(proc.stdout)
+            self.assertEqual(rep["html_out"], str(html_out))
+            self.assertTrue(html_out.is_file())
+            ledger_doc = html_out.read_text(encoding="utf-8")
+            self.assertIn("Classified Thread Ledger", ledger_doc)
+            self.assertIn("18.50 GB", ledger_doc)
+            self.assertNotIn(EM_DASH_CHAR, ledger_doc)
+            self.assertNotIn("<link ", ledger_doc.lower())
+
+            minimal_md = root / "minimal.md"
+            merged_html = root / "merged.html"
+            minimal_md.write_text(
+                "# Overnight Watch Morning Report (2026-12-17)\n\n"
+                "**Status:** `GREEN` | `0` P0 alerts | `1` verified\n\n"
+                "All threads healthy.\n",
+                encoding="utf-8",
+            )
+            proc_m = _run_cli(
+                LEDGER_SCRIPT,
+                [
+                    "morning-html",
+                    "--markdown", str(minimal_md),
+                    "--metrics-json", str(metrics_out),
+                    "--output", str(merged_html),
+                    "--json",
+                ],
+            )
+            self.assertEqual(proc_m.returncode, 0, msg=proc_m.stderr)
+            rep_m = json.loads(proc_m.stdout)
+            self.assertEqual(rep_m["status"], "GREEN")
+            merged_doc = merged_html.read_text(encoding="utf-8")
+            self.assertIn('class="status-pill ok">STATUS: GREEN</span>', merged_doc)
+            self.assertIn("<footer>", merged_doc.replace(' aria-labelledby="telemetry-footer"', ""))
+            self.assertIn("avail_ram_gb", merged_doc)
+            self.assertIn("18.50 GB", merged_doc)
+
+
+class TestForensicAuditSqliteAndStage7Guards(unittest.TestCase):
+    """Tests for tick --sqlite, structured JSON errors, non-empty night_state, and Stage-7 churn guards."""
+
+    @staticmethod
+    def _create_synthetic_state_db(db_path: Path, now_iso: str) -> None:
+        conn = sqlite3.connect(str(db_path))
+        try:
+            conn.executescript(
+                """
+                CREATE TABLE projection_projects (
+                    project_id TEXT PRIMARY KEY, title TEXT, workspace_root TEXT,
+                    created_at TEXT, updated_at TEXT, archived_at TEXT, pinned_at TEXT, deleted_at TEXT
+                );
+                CREATE TABLE orchestration_v2_projection_threads (
+                    thread_id TEXT PRIMARY KEY, project_id TEXT, title TEXT, default_provider TEXT,
+                    runtime_mode TEXT, interaction_mode TEXT, created_at TEXT, updated_at TEXT,
+                    archived_at TEXT, deleted_at TEXT, provider_instance_id TEXT, payload_json TEXT
+                );
+                CREATE TABLE orchestration_v2_projection_runs (
+                    run_id TEXT PRIMARY KEY, thread_id TEXT, ordinal INTEGER, status TEXT,
+                    requested_at TEXT, completed_at TEXT, payload_json TEXT
+                );
+                CREATE TABLE orchestration_v2_projection_subagents (
+                    subagent_id TEXT PRIMARY KEY, thread_id TEXT, run_id TEXT, child_thread_id TEXT,
+                    status TEXT, started_at TEXT, completed_at TEXT, updated_at TEXT, payload_json TEXT
+                );
+                CREATE TABLE orchestration_v2_projection_thread_item_counts (
+                    thread_id TEXT PRIMARY KEY, item_count INTEGER
+                );
+                CREATE TABLE orchestration_v2_projection_messages (
+                    message_id TEXT PRIMARY KEY, thread_id TEXT, role TEXT, updated_at TEXT,
+                    payload_json TEXT, search_text TEXT
+                );
+                """
+            )
+            conn.execute(
+                "INSERT INTO projection_projects VALUES (?, ?, ?, ?, ?, NULL, NULL, NULL)",
+                ("proj-1", "Demo Service", "/tmp/demo", now_iso, now_iso),
+            )
+            threads = [
+                (
+                    "mcp:launch:waiting-parent", "proj-1", "Build Demo Relay", "antigravity", "full-access", "default",
+                    now_iso, now_iso, None, None, "emulated_antigravity",
+                    json.dumps({
+                        "createdBy": "agent", "creationSource": "mcp",
+                        "modelSelection": {"instanceId": "emulated_antigravity", "model": "gemini-4-neon"},
+                        "settledAt": None, "snoozedUntil": None, "pinnedAt": None,
+                        "lineage": {"parentThreadId": None, "relationshipToParent": None},
+                    }),
+                ),
+                (
+                    "thread:delegated-task:stage7-thermo-qual-r3", "proj-1",
+                    "Stage 7 Thermo Code Quality Review (Carbon) - R3", "antigravity", "full-access", "default",
+                    now_iso, now_iso, None, None, "emulated_antigravity",
+                    json.dumps({
+                        "createdBy": "agent", "creationSource": "mcp",
+                        "modelSelection": {"instanceId": "emulated_antigravity", "model": "gemini-4-carbon"},
+                        "settledAt": None, "snoozedUntil": None, "pinnedAt": None,
+                        "lineage": {"parentThreadId": "mcp:launch:waiting-parent", "relationshipToParent": "subagent"},
+                    }),
+                ),
+                (
+                    "mcp:launch:completed-work", "proj-1", "Completed Build", "antigravity", "full-access", "default",
+                    now_iso, now_iso, None, None, "emulated_antigravity",
+                    json.dumps({
+                        "createdBy": "agent", "creationSource": "mcp",
+                        "modelSelection": {"instanceId": "emulated_antigravity", "model": "gemini-4-neon"},
+                        "settledAt": None, "snoozedUntil": None, "pinnedAt": None,
+                    }),
+                ),
+                (
+                    "mcp:launch:settled-old", "proj-1", "Old Settled Task", "antigravity", "full-access", "default",
+                    now_iso, now_iso, None, None, "emulated_antigravity",
+                    json.dumps({
+                        "createdBy": "agent", "creationSource": "mcp",
+                        "settledAt": now_iso, "snoozedUntil": None, "pinnedAt": None,
+                    }),
+                ),
+            ]
+            conn.executemany(
+                "INSERT INTO orchestration_v2_projection_threads VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                threads,
+            )
+            conn.executemany(
+                "INSERT INTO orchestration_v2_projection_runs VALUES (?, ?, ?, ?, ?, ?, ?)",
+                [
+                    ("run-1", "mcp:launch:waiting-parent", 1, "completed", now_iso, now_iso, "{}"),
+                    ("run-2", "thread:delegated-task:stage7-thermo-qual-r3", 1, "running", now_iso, None, "{}"),
+                    ("run-3", "mcp:launch:completed-work", 1, "completed", now_iso, now_iso, "{}"),
+                    ("run-4", "mcp:launch:settled-old", 1, "completed", now_iso, now_iso, "{}"),
+                ],
+            )
+            conn.execute(
+                "INSERT INTO orchestration_v2_projection_subagents VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    "sub-1", "mcp:launch:waiting-parent", "run-1", "thread:delegated-task:stage7-thermo-qual-r3",
+                    "running", now_iso, None, now_iso,
+                    json.dumps({"title": "Stage 7 Thermo Code Quality Review (Carbon) - R3", "model": "gemini-4-carbon"}),
+                ),
+            )
+            conn.executemany(
+                "INSERT INTO orchestration_v2_projection_thread_item_counts VALUES (?, ?)",
+                [("mcp:launch:waiting-parent", 42), ("mcp:launch:completed-work", 15)],
+            )
+            conn.execute(
+                "INSERT INTO orchestration_v2_projection_messages VALUES (?, ?, ?, ?, ?, ?)",
+                ("msg-1", "mcp:launch:completed-work", "assistant", now_iso, json.dumps({"text": "All checks green."}), "All checks green."),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
+    def test_61_tick_sqlite_reads_threads_projects_subagents_and_refreshes_snapshots(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            db_path = root / "statev2.sqlite"
+            state_path = root / "watch" / "night_state.json"
+            now_iso = datetime.now(timezone.utc).isoformat()
+            self._create_synthetic_state_db(db_path, now_iso)
+
+            proc = _run_cli(
+                LEDGER_SCRIPT,
+                [
+                    "tick", "--sqlite", "--sqlite-path", str(db_path),
+                    "--state-path", str(state_path), "--skip-proxy-probe", "--json",
+                ],
+            )
+            self.assertEqual(proc.returncode, 0, msg=proc.stderr + proc.stdout)
+            rep = json.loads(proc.stdout)
+            self.assertEqual(rep["command"], "tick")
+            self.assertEqual(rep["source"], "sqlite")
+            self.assertEqual(rep["projects_count"], 1)
+            self.assertEqual(rep["subagents_summary"]["running"], 1)
+            self.assertGreaterEqual(rep["tracked_thread_count"], 2)
+            self.assertEqual(len(rep["stage7_churn_alerts"]), 1)
+            self.assertEqual(rep["stage7_churn_alerts"][0]["threadId"], "mcp:launch:waiting-parent")
+
+            self.assertTrue(state_path.is_file())
+            persisted = json.loads(state_path.read_text(encoding="utf-8"))
+            self.assertIn("mcp:launch:waiting-parent", persisted["threads"])
+            self.assertIn("mcp:launch:completed-work", persisted["threads"])
+            self.assertNotIn("mcp:launch:settled-old", persisted["threads"])
+            self.assertTrue(persisted["threads"]["mcp:launch:waiting-parent"]["stage7_advisory_churn"])
+            self.assertEqual(persisted["threads"]["mcp:launch:waiting-parent"]["stage7_round"], 3)
+
+            for snap_name in ("unsettled_threads.json", "all_threads.json", "all_projects.json", "telemetry.json"):
+                snap_file = state_path.parent / snap_name
+                self.assertTrue(snap_file.is_file(), msg=f"Missing refreshed snapshot: {snap_name}")
+                snap_data = json.loads(snap_file.read_text(encoding="utf-8"))
+                self.assertIsInstance(snap_data, dict)
+
+    def test_62_missing_files_return_structured_json_errors_without_tracebacks(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            missing = Path(td) / "does_not_exist.json"
+            cases = [
+                ["classify", "--threads", str(missing), "--json"],
+                ["tick", "--threads", str(missing), "--json"],
+                ["tick", "--sqlite", "--sqlite-path", str(missing), "--json"],
+                ["tick", "--json"],
+                ["wave-gate", "--telemetry-json", str(missing), "--json"],
+                ["morning-html", "--markdown", str(missing), "--json"],
+            ]
+            for argv in cases:
+                proc = _run_cli(LEDGER_SCRIPT, argv)
+                self.assertEqual(proc.returncode, 2, msg=f"Expected exit 2 for {argv}, got {proc.returncode}")
+                self.assertNotIn("Traceback", proc.stdout + proc.stderr)
+                err = json.loads(proc.stdout)
+                self.assertIs(err.get("ok"), False)
+                self.assertTrue(err.get("error_type"))
+                self.assertTrue(err.get("error"))
+
+    def test_63_stage7_churn_guard_flags_round3_quality_review_and_ignores_round1_round2(self) -> None:
+        import t3_watch_ledger as ledger
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            threads_path = root / "threads.json"
+            tel_path = root / "tel.json"
+            state_path = root / "night_state.json"
+            now_ts = datetime(2026, 12, 17, 6, 0, 0, tzinfo=timezone.utc).timestamp()
+            now_iso = datetime.fromtimestamp(now_ts, tz=timezone.utc).isoformat()
+            threads_path.write_text(
+                json.dumps({
+                    "threads": [
+                        {
+                            "threadId": "t-r1", "title": "Service A", "status": "waiting",
+                            "updatedAt": now_iso, "settled": False, "pinned": False,
+                            "pendingBackgroundTasks": [{
+                                "taskId": "n-r1", "description": "Stage 7 Thermo Code Quality Review R1",
+                                "childThreadId": "thread:delegated-task:s7-thermo-qual-r1",
+                            }],
+                        },
+                        {
+                            "threadId": "t-r2", "title": "Service B", "status": "waiting",
+                            "updatedAt": now_iso, "settled": False, "pinned": False,
+                            "pendingBackgroundTasks": [{
+                                "taskId": "n-r2", "description": "Stage 7 Thermo-Nuclear Code Quality Review (a299248 r2)",
+                                "childThreadId": "thread:delegated-task:s7-thermo-qual-r2",
+                            }],
+                        },
+                        {
+                            "threadId": "t-r3", "title": "Service C", "status": "waiting",
+                            "updatedAt": now_iso, "settled": False, "pinned": False,
+                            "pendingBackgroundTasks": [{
+                                "taskId": "n-r3", "description": "Stage 7 Thermo Code Quality Review (Carbon) - R3",
+                                "childThreadId": "thread:delegated-task:s7-thermo-qual-r3",
+                            }],
+                        },
+                    ]
+                }),
+                encoding="utf-8",
+            )
+            tel_path.write_text(
+                json.dumps({"avail_ram_gb": 12.0, "avail_commit_gb": 20.0, "free_disk_gb": 40.0, "cpu_pct": 20.0}),
+                encoding="utf-8",
+            )
+            rep = ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                skip_proxy_probe=True, now_ts=now_ts,
+            )
+            churn = rep["stage7_churn_alerts"]
+            self.assertEqual([c["threadId"] for c in churn], ["t-r3"])
+            self.assertEqual(churn[0]["action"], "stage7_churn_steer")
+            self.assertEqual(churn[0]["stage7_round"], 3)
+            self.assertIn("thermo-nuclear-code-quality-review", churn[0]["reminder_message"])
+            self.assertTrue(any(a.get("code") == "STAGE7_ADVISORY_QUALITY_CHURN" for a in rep["alerts"]))
+            persisted = ledger.load_night_state(state_path)["threads"]
+            self.assertIn("t-r1", persisted)
+            self.assertIn("t-r2", persisted)
+            self.assertIn("t-r3", persisted)
+            self.assertFalse(persisted["t-r1"]["stage7_advisory_churn"])
+            self.assertFalse(persisted["t-r2"]["stage7_advisory_churn"])
+            self.assertTrue(persisted["t-r3"]["stage7_advisory_churn"])
+
+    def test_64_upstream_round_retry_cap_blocks_for_morning_after_3_retries(self) -> None:
+        import t3_watch_ledger as ledger
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            threads_path = root / "threads.json"
+            tel_path = root / "tel.json"
+            state_path = root / "night_state.json"
+            t0 = datetime(2026, 12, 17, 4, 0, 0, tzinfo=timezone.utc).timestamp()
+            parked_iso = datetime.fromtimestamp(t0 - 45 * 60, tz=timezone.utc).isoformat()
+            threads_path.write_text(
+                json.dumps({
+                    "threads": [{
+                        "threadId": "t-up-cap", "title": "Relay Stage 7", "status": "completed",
+                        "updatedAt": parked_iso, "settled": False, "pinned": False,
+                        "pendingBackgroundTasks": [],
+                        "lastError": "gemproxy provider retry timeout after 10-minute window",
+                    }]
+                }),
+                encoding="utf-8",
+            )
+            tel_path.write_text(
+                json.dumps({"avail_ram_gb": 12.0, "avail_commit_gb": 20.0, "free_disk_gb": 40.0, "cpu_pct": 20.0}),
+                encoding="utf-8",
+            )
+            for attempt in range(1, 4):
+                r = ledger.run_tick(
+                    threads_path, telemetry_path=tel_path, state_path=state_path,
+                    skip_proxy_probe=True, max_upstream_recoveries=6, max_upstream_round_retries=3,
+                    now_ts=t0 + (attempt - 1) * 40 * 60,
+                )
+                self.assertEqual(len(r["upstream_recoveries"]), 1)
+                self.assertEqual(r["upstream_recoveries"][0]["upstream_round_retries"], attempt)
+                self.assertEqual(len(r["blocked_for_morning"]), 0)
+            r4 = ledger.run_tick(
+                threads_path, telemetry_path=tel_path, state_path=state_path,
+                skip_proxy_probe=True, max_upstream_recoveries=6, max_upstream_round_retries=3,
+                now_ts=t0 + 3 * 40 * 60,
+            )
+            self.assertEqual(len(r4["upstream_recoveries"]), 0)
+            self.assertEqual(len(r4["blocked_for_morning"]), 1)
+            self.assertEqual(r4["blocked_for_morning"][0]["block_reason"], "upstream_round_retry_cap_reached")
+            persisted = ledger.load_night_state(state_path)["threads"]["t-up-cap"]
+            self.assertEqual(persisted["breaker_state"], "OPEN")
+            self.assertTrue(persisted["blocked_for_morning"])
+            self.assertEqual(persisted["upstream_round_retries"], 3)
+
+    def test_65_skill_md_documents_direct_sqlite_tick_no_reread_and_stage7_churn_guard(self) -> None:
+        text = SKILL_MD.read_text(encoding="utf-8")
+        self.assertIn("tick --sqlite", text)
+        self.assertIn("WITHOUT re-reading `WORKFLOW.md` or `SKILL.md`", text)
+        self.assertIn("thermo-nuclear-code-quality-review", text)
+        self.assertIn("max_upstream_round_retries = 3", text)
 
 
 if __name__ == "__main__":

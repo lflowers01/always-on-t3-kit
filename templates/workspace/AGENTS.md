@@ -24,9 +24,9 @@
   2. `brainstorming` spec grounded in the Stage 1 `docs/` prior-art report.
   3. Upfront `DESIGN.md` design language for any UI/web project.
   4. Full Cook implementation (`zerg` + `swarm` + `relentless-goal` + `ponytail` + formal verification where warranted).
-  5. 100% local deterministic pre-gate.
+  5. 100% local deterministic pre-gate plus a `gemini-4-neon` live black-box runtime smoke test (zero mocks).
   6. Multi-viewport `design-hillclimb` across desktop, tablet, and mobile for any UI/web project.
-  7. In-thread `gemini-4-carbon` Zerg L5 Skeptic + `pstack thermos` verification passes until only non-critical warnings (or zero issues) remain, then report any non-critical warnings to `{{OPERATOR_NAME}}` and move on to Stage 8, plus mandatory full re-verification (Stages 5-7) after any major change.
+  7. In-thread risk-tiered `gemini-4-carbon` Zerg L5 Skeptic + `pstack thermos` verification passes (Round 2+ drops advisory `thermo-nuclear-code-quality-review`; hard cap of 3 upstream-timeout retries per role per round -> `BLOCKED_FOR_MORNING`) until zero P0/P1 blockers and only non-critical warnings (or zero issues) remain, then report any non-critical warnings to `{{OPERATOR_NAME}}` and move on to Stage 8, plus mandatory full re-verification (Stages 5-7) after any major change.
   Return the verbatim T3 link and supervise it. Never spawn project L5/`thermos` reviewers from the coordinator thread.
 - **Tier 2 - Task, check, research, or non-project work:** Delegate non-trivial tasks, checks, and edits to subagents (`delegate_task` / `invoke_subagent`) and pass `GEMINI.md`, `{{WORKSPACE_ROOT}}/WORKFLOW.md`, and `{{WORKSPACE_ROOT}}/TOOLS.md` into every brief so standing rules propagate automatically.
 - **Tier 3 - Trivial 1-file edits:** Handle single-line config tweaks or 1-second lookups inline, and batch related trivial 1-file edits into a single worker instead of spawning separate micro-workers.
@@ -54,6 +54,7 @@
 - Host status: `python -B {{KIT_ROOT}}/control_plane/boss_ctl.py status --json`
 - Safe settle check: `python -B {{KIT_ROOT}}/control_plane/boss_ctl.py check-settle <thread_id> --json`
 - Heartbeat run: `python -B {{KIT_ROOT}}/control_plane/boss_ctl.py heartbeat --run`
+- Overnight deterministic SQLite tick: `python -B ~/.agents/skills/overnight-watch/scripts/t3_watch_ledger.py tick --sqlite --state-path ~/.t3/overnight-watch/night_state.json --no-new-projects --json` (replaces ad-hoc inline Python parsing, tracks `HALF_OPEN` recovery after Stage-7 upstream timeouts, and flags Round 3+ code-quality churn)
 - Always refer to T3 threads by their verbatim T3 link.
 - Respect `AlwaysOnT3-Watchdog` (`pressure_band` / `new_spawns_allowed`) and keep system drive free space >= 10 GB.
 - **Performance reporting:** Only alert `{{OPERATOR_NAME}}` about host performance if RAM is critically low or the CPU is max throttling; otherwise skip routine stats.

@@ -851,7 +851,7 @@ def probe_missing_project_icons(
             if raw_icon is not None and str(raw_icon).strip():
                 continue
             favicon = r["favicon_path"]
-            if (not include_favicons) and (favicon is not None and str(favicon).strip()):
+            if favicon is not None and str(favicon).strip():
                 continue
             missing.append({"project_id": r["project_id"], "title": r["title"]})
         return missing

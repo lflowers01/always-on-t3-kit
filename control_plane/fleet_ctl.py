@@ -400,13 +400,59 @@ def check_settle(
             if rrow:
                 latest_run = dict(rrow)
 
-        completed_ok = bool(
-            latest_run
-            and (latest_run.get("completed_at") or "").strip()
-            and (latest_run.get("status") or "").strip().lower() not in ACTIVE_STATUSES
-        )
+        subagent_state: dict[str, Any] | None = None
+        subagent_any_active = False
+        if tid.startswith("thread:subagent:") and _table_exists(conn, "orchestration_v2_projection_subagents"):
+            sub_cols = {
+                r[1] for r in conn.execute("PRAGMA table_info(orchestration_v2_projection_subagents)").fetchall()
+            }
+            if "child_thread_id" in sub_cols:
+                order_expr = "updated_at DESC, rowid DESC" if "updated_at" in sub_cols else "rowid DESC"
+                select_cols = [
+                    col
+                    for col in (
+                        "subagent_id",
+                        "thread_id",
+                        "child_thread_id",
+                        "origin",
+                        "provider",
+                        "status",
+                        "started_at",
+                        "completed_at",
+                        "updated_at",
+                    )
+                    if col in sub_cols
+                ]
+                s_self_rows = conn.execute(
+                    f"SELECT {', '.join(select_cols)} FROM orchestration_v2_projection_subagents "
+                    f"WHERE child_thread_id = ? ORDER BY {order_expr}",
+                    (tid,),
+                ).fetchall()
+                if s_self_rows:
+                    subagent_state = dict(s_self_rows[0])
+                    subagent_any_active = any(
+                        _is_subagent_active(r["status"], r["completed_at"]) for r in s_self_rows
+                    )
+
+        if latest_run is not None:
+            completed_ok = bool(
+                (latest_run.get("completed_at") or "").strip()
+                and (latest_run.get("status") or "").strip().lower() not in ACTIVE_STATUSES
+                and not subagent_any_active
+            )
+        elif subagent_state is not None:
+            completed_ok = bool(
+                not subagent_any_active
+                and (subagent_state.get("completed_at") or "").strip()
+                and (subagent_state.get("status") or "").strip().lower() not in ACTIVE_STATUSES
+            )
+        else:
+            completed_ok = False
         if not completed_ok:
-            blockers.append("Latest run is missing completed_at or still active.")
+            if subagent_state is not None and latest_run is None:
+                blockers.append("Native subagent is missing completed_at or still active.")
+            else:
+                blockers.append("Latest run is missing completed_at or still active.")
 
         running_subagent_ids: list[str] = []
         if _table_exists(conn, "orchestration_v2_projection_subagents"):
@@ -443,6 +489,10 @@ def check_settle(
     if not gemproxy["passed"]:
         blockers.append(f"gemproxy not ready at {gemproxy['url']}: {gemproxy.get('service_status') or gemproxy.get('error')}")
 
+    latest_run_check: dict[str, Any] = {"passed": completed_ok, "latest_run": latest_run}
+    if subagent_state is not None:
+        latest_run_check["subagent"] = subagent_state
+
     safe = len(blockers) == 0
     return {
         "ok": safe,
@@ -450,7 +500,7 @@ def check_settle(
         "thread_id": tid,
         "checks": {
             "thread_found": {"passed": thread_found},
-            "latest_run_completed": {"passed": completed_ok, "latest_run": latest_run},
+            "latest_run_completed": latest_run_check,
             "zero_running_subagents": {"passed": zero_subs_ok, "running_subagents": running_subagent_ids},
             "not_protected": {"passed": not_protected_ok, "reasons": protection_reasons},
             "gemproxy_ready": gemproxy,

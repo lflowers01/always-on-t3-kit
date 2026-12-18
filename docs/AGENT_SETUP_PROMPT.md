@@ -25,7 +25,7 @@ Once I pick a mode, ask these short follow-up questions in one message:
 2. What hostname label should this machine use in status reports and visualizer views?
 3. What directory should be my workspace root? (Default: `~/work`)
 4. Is `emulated-antigravity` (`gemproxy`) already installed and running? If yes, confirm its URL/port (default: `http://127.0.0.1:48765`). If not, pause and give me the link `https://github.com/lflowers01/emulated-antigravity` so I can install it first.
-5. Do you want Tailscale remote access (phone or second computer connecting over your private tailnet)?
+5. Do you want Tailscale remote access (phone or second computer connecting over your private tailnet)? (Optional note: a secondary Windows PC can also connect as a browserless thin client to a separately installed `emulated-antigravity` relay using `gemproxy.py relay-connect` or an `install-client.ps1` bootstrap script; see `docs/ALWAYS_ON_OPERATIONS.md` section 7.)
 6. Which optional add-ons do you want enabled?
    - `ntfy` mobile alerts (and your `ntfy` URL if you have one)
    - Agent Tree Visualizer (`:8448`)

@@ -34,7 +34,7 @@ Read the full agent prompt in [docs/AGENT_SETUP_PROMPT.md](docs/AGENT_SETUP_PROM
 - `config.example.toml` and `control_plane/kit_config.py`: shared TOML + `T3_KIT_*` environment configuration.
 - `control_plane/`: T3 control plane (`boss_ctl.py`, `engine/boss_engine.py`, `fleet_ctl.py`), shadow-git checkpoints, battery guard, weekly updater, SSH peer sync, and isolated runner wrappers.
 - `templates/workspace/`: starter `AGENTS.md`, `GEMINI.md`, `GOALS.md`, `HEARTBEAT.md`, `MEMORY.md`, `NOW.md`, `SOUL.md`, `TOOLS.md`, `USER.md`, and `WORKFLOW.md` templates, plus the `.agents/` memory-cap hook.
-- `skills/`: lean pack of 14 core workflow, orchestration, review, and minimalism skills (`zerg`, `relentless-goal`, `overnight-watch`, `thread-collab`, `swarm`, `design-hillclimb`, `ponytail*`, `thermos*`, `deslop`, `unslop`), with links to optional upstream packs in `skills/OPTIONAL_UPSTREAM.md`.
+- `skills/`: pack of 21 core workflow, orchestration, architecture, review, minimalism, and media-analysis skills (`zerg`, `relentless-goal`, `overnight-watch`, `thread-collab`, `swarm`, `in-your-own-words`, `sharpen`, `reframe`, `codebase-design`, `domain-modeling`, `writing-for-agents`, `thermos*`, `deslop`, `unslop`, `ponytail*`, `design-hillclimb`, `reel-analyst`), with links to optional upstream packs in `skills/OPTIONAL_UPSTREAM.md`.
 - `visualizer/`: optional local Agent Tree Visualizer web UI (default port `8448`).
 - `browser/`: optional warm Chrome/Edge CDP launcher and controller (default port `9222`).
 - `setup.ps1` and `host/`: mode-aware Windows setup script, host bootstrap, headless T3 server task, watchdog, Tailscale health guard, idle UI retirement, and preflight audit.
@@ -71,6 +71,7 @@ pytest -v
 ## Operations and security
 
 - Day-to-day operations for both modes: [docs/ALWAYS_ON_OPERATIONS.md](docs/ALWAYS_ON_OPERATIONS.md).
+- **Secondary PC / laptop over Tailscale (thin client):** You can connect another machine over your private tailnet either as a T3 Saved Environment (`https://<your-host>.tailnet.ts.net` or `http://<your-tailscale-ip>:3773`) or as a browserless thin client against your separately installed `emulated-antigravity` relay (`gemproxy.py relay-connect`, or a thin-client bootstrap script like `install-client.ps1` if you run a Remote Connector Relay). See section 7 of [docs/ALWAYS_ON_OPERATIONS.md](docs/ALWAYS_ON_OPERATIONS.md).
 - Keep remote access inside a private Tailscale tailnet. Leave Tailscale Funnel disabled and never expose T3 (`:3773`) or `gemproxy` (`:48765`) on public interfaces.
 - Run `python scripts/scan_pii.py` before pushing changes. CI runs it on every push and pull request.
 

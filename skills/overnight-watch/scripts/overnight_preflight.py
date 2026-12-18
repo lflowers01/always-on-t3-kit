@@ -4,13 +4,16 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Mapping, Sequence
 import csv
 import ctypes
 from ctypes import wintypes
 from datetime import datetime, timezone
 import fnmatch
 import io
+from itertools import combinations
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -469,7 +472,149 @@ STUDIO_LEVEL_ALIASES: dict[str, str] = {
     "normal": "ok",
     "ok": "ok",
     "roomy": "roomy",
+    "mega": "roomy",
+    "roomy_shared": "roomy",
 }
+
+DEFAULT_HOST_WATCHDOG_STATUS: Path = (
+    Path.home() / "master-boss" / "runtime" / "status.json"
+)
+
+_TIER_RANK: dict[str, int] = {"critical": 0, "tight": 1, "lean": 2, "ok": 3, "roomy": 4}
+
+
+def normalize_studio_level(raw_level: str | None) -> str:
+    if not isinstance(raw_level, str):
+        return "unknown"
+    cleaned = raw_level.strip().lower()
+    if not cleaned:
+        return "unknown"
+    return STUDIO_LEVEL_ALIASES.get(cleaned, cleaned)
+
+
+def _first_finite_float(mapping: Mapping[str, Any], keys: Sequence[str]) -> float | None:
+    for key in keys:
+        val = mapping.get(key)
+        if isinstance(val, bool) or val is None:
+            continue
+        if isinstance(val, (int, float)):
+            fval = float(val)
+            if math.isfinite(fval):
+                return fval
+        elif isinstance(val, str) and val.strip():
+            try:
+                fval = float(val.strip().rstrip("%"))
+                if math.isfinite(fval):
+                    return fval
+            except ValueError:
+                continue
+    return None
+
+
+def extract_telemetry_metrics(payload: Mapping[str, Any]) -> dict[str, Any]:
+    studio_raw = payload.get("studio_status")
+    studio: Mapping[str, Any] = studio_raw if isinstance(studio_raw, Mapping) else {}
+
+    def _pick_float(keys: Sequence[str]) -> float | None:
+        val = _first_finite_float(payload, keys)
+        return val if val is not None else _first_finite_float(studio, keys)
+
+    avail_ram_gb = _pick_float(("avail_ram_gb", "memoryAvailableGb", "available_ram_gb", "free_ram_gb"))
+    avail_commit_gb = _pick_float(
+        ("avail_commit_gb", "commitAvailableGb", "available_commit_gb", "free_commit_gb")
+    )
+    free_disk_gb = _pick_float(
+        ("free_disk_gb", "diskFreeGb", "available_disk_gb", "free_disk_c_gb")
+    )
+    pagefile_gb = _pick_float(("pagefile_gb", "pagefileGb", "pagefile_size_gb"))
+    cpu_pct = _pick_float(
+        ("cpu_pct", "cpuUsedPercent", "cpu_used_percent", "cpuPercent", "cpu_percent")
+    )
+
+    raw_studio_level: str | None = None
+    for src in (studio, payload):
+        for key in ("effective_level", "reported_level", "level", "pressure_band"):
+            val = src.get(key)
+            if isinstance(val, str) and val.strip():
+                raw_studio_level = val
+                break
+        if raw_studio_level is not None:
+            break
+    studio_level = normalize_studio_level(raw_studio_level)
+
+    studio_fresh: bool | None = None
+    for src in (studio, payload):
+        val = src.get("fresh")
+        if isinstance(val, bool):
+            studio_fresh = val
+            break
+
+    conn_obj = payload.get("connector") if isinstance(payload.get("connector"), Mapping) else None
+    if conn_obj is None and isinstance(studio.get("connector"), Mapping):
+        conn_obj = studio.get("connector")
+    proxy_obj = payload.get("proxy") if isinstance(payload.get("proxy"), Mapping) else None
+    if proxy_obj is None and isinstance(studio.get("proxy"), Mapping):
+        proxy_obj = studio.get("proxy")
+
+    sso_reauth_needed = bool(
+        (conn_obj.get("sso_reauth_needed") if isinstance(conn_obj, Mapping) else False)
+        or payload.get("sso_reauth_needed")
+        or studio.get("sso_reauth_needed")
+    )
+
+    proxy_status: str | None = None
+    for cand in (
+        conn_obj.get("status") if isinstance(conn_obj, Mapping) else None,
+        conn_obj.get("proxy_status") if isinstance(conn_obj, Mapping) else None,
+        proxy_obj.get("status") if isinstance(proxy_obj, Mapping) else None,
+        payload.get("proxy_status"),
+        studio.get("proxy_status"),
+    ):
+        if isinstance(cand, str) and cand.strip():
+            proxy_status = cand.strip()
+            break
+
+    new_spawns_allowed: bool | None = None
+    for src in (payload, studio):
+        val = src.get("new_spawns_allowed")
+        if isinstance(val, bool):
+            new_spawns_allowed = val
+            break
+
+    tier_candidates: list[str] = []
+    for src in (payload, studio):
+        for key in ("tier", "effective_level", "pressure_band", "level"):
+            val = src.get(key)
+            if isinstance(val, str) and val.strip():
+                norm = normalize_studio_level(val)
+                if norm in _TIER_RANK:
+                    tier_candidates.append(norm)
+    tier = min(tier_candidates, key=lambda t: _TIER_RANK[t]) if tier_candidates else None
+
+    warnings: list[str] = []
+    seen_warnings: set[str] = set()
+    for src in (payload, studio):
+        raw_w = src.get("warnings")
+        if isinstance(raw_w, list):
+            for item in raw_w:
+                if isinstance(item, str) and item and item not in seen_warnings:
+                    seen_warnings.add(item)
+                    warnings.append(item)
+
+    return {
+        "avail_ram_gb": avail_ram_gb,
+        "avail_commit_gb": avail_commit_gb,
+        "free_disk_gb": free_disk_gb,
+        "pagefile_gb": pagefile_gb,
+        "cpu_pct": cpu_pct,
+        "studio_level": studio_level,
+        "studio_fresh": studio_fresh,
+        "sso_reauth_needed": sso_reauth_needed,
+        "proxy_status": proxy_status,
+        "new_spawns_allowed": new_spawns_allowed,
+        "tier": tier,
+        "warnings": warnings,
+    }
 
 
 def _parse_studio_status(status_path_str: str | None) -> tuple[dict[str, Any] | None, list[str]]:
@@ -544,9 +689,7 @@ def _parse_studio_status(status_path_str: str | None) -> tuple[dict[str, Any] | 
     else:
         warnings.append("studio_status missing time field")
 
-    aliased_reported = STUDIO_LEVEL_ALIASES.get(
-        reported_level.strip().lower(), reported_level.strip().lower()
-    )
+    aliased_reported = normalize_studio_level(reported_level)
     if aliased_reported == "critical":
         effective_level = "critical"
         if not fresh:
@@ -617,7 +760,12 @@ def cmd_telemetry(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     top_procs = (
         _win32_top_processes(args.top) if os.name == "nt" else _posix_top_processes(args.top)
     )
-    studio_info, studio_warnings = _parse_studio_status(args.studio_status)
+    no_studio_status = bool(getattr(args, "no_studio_status", False))
+    studio_status_arg = args.studio_status
+    if studio_status_arg is None and not no_studio_status:
+        if DEFAULT_HOST_WATCHDOG_STATUS.exists():
+            studio_status_arg = str(DEFAULT_HOST_WATCHDOG_STATUS)
+    studio_info, studio_warnings = _parse_studio_status(studio_status_arg)
     warnings.extend(studio_warnings)
 
     min_ram = float(args.min_ram_gb)
@@ -630,10 +778,8 @@ def cmd_telemetry(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     tier = _compute_tier(avail_ram, avail_commit, free_disk_gb, min_ram, min_commit, min_disk)
     eff_lvl: str | None = None
     if isinstance(studio_info, dict) and studio_info.get("exists"):
-        raw_eff_lvl = str(studio_info.get("effective_level") or "").strip().lower()
-        eff_lvl = STUDIO_LEVEL_ALIASES.get(raw_eff_lvl, raw_eff_lvl)
-        tier_rank = {"critical": 0, "tight": 1, "lean": 2, "ok": 3, "roomy": 4}
-        if eff_lvl in tier_rank and tier_rank[eff_lvl] < tier_rank.get(tier, 4):
+        eff_lvl = normalize_studio_level(studio_info.get("effective_level"))
+        if eff_lvl in _TIER_RANK and _TIER_RANK[eff_lvl] < _TIER_RANK.get(tier, 4):
             tier = eff_lvl
 
     if free_disk_gb < 12.0:
@@ -720,6 +866,8 @@ def is_secret_relpath(rel_posix: str) -> bool:
     if name_lower.startswith(".env"):
         return True
     if Path(name_lower).suffix in SECRET_SUFFIXES:
+        return True
+    if len(parts) >= 2 and parts[0].lower() == "vault" and parts[1].lower() == "protected":
         return True
     if (
         fnmatch.fnmatch(name_lower, "*cookies*.json")
@@ -1422,6 +1570,227 @@ def cmd_baseline_git(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     return payload, (0 if safety_verified and not errors else 1)
 
 
+def verify_receipt(
+    repo_path: Path,
+    *,
+    baseline_ref: str | None = None,
+    require_delta: bool = True,
+) -> dict[str, Any]:
+    raw_root = Path(repo_path).expanduser()
+    reasons: list[str] = []
+    if not raw_root.exists() or not raw_root.is_dir():
+        reasons.append(f"Repository path does not exist: {raw_root}")
+        return {
+            "command": "verify-receipt",
+            "repo": str(raw_root),
+            "head_sha": None,
+            "clean_tree": False,
+            "dirty_files": [],
+            "baseline_ref_requested": baseline_ref,
+            "baseline_ref": None,
+            "require_delta": require_delta,
+            "commit_count": 0,
+            "has_commit_delta": False,
+            "changed_files": [],
+            "verified": False,
+            "reasons": reasons,
+        }
+
+    root = raw_root.resolve()
+    head_res = run_git(root, ["rev-parse", "HEAD"])
+    head_sha = head_res.stdout.strip() if head_res.returncode == 0 and head_res.stdout.strip() else None
+    if not head_sha:
+        err = (head_res.stderr or head_res.stdout or "unknown git error").strip()
+        reasons.append(f"Could not resolve HEAD: {err}")
+
+    st_res = run_git(root, ["status", "--short"])
+    if st_res.returncode != 0:
+        dirty_files: list[str] = []
+        clean_tree = False
+        err = (st_res.stderr or st_res.stdout or "unknown git error").strip()
+        reasons.append(f"git status --short failed: {err}")
+    else:
+        dirty_files = [ln.rstrip() for ln in st_res.stdout.splitlines() if ln.strip()]
+        clean_tree = len(dirty_files) == 0
+        if not clean_tree:
+            reasons.append(f"Working tree is dirty ({len(dirty_files)} file(s))")
+
+    baseline_ref_resolved: str | None = None
+    baseline_missing = False
+    if baseline_ref:
+        chk = run_git(root, ["rev-parse", "--verify", f"{baseline_ref}^{{commit}}"])
+        if chk.returncode == 0:
+            baseline_ref_resolved = baseline_ref
+        else:
+            baseline_missing = True
+            reasons.append(f"Requested baseline ref not found: {baseline_ref}")
+    else:
+        tag_res = run_git(root, ["tag", "--list", "backup/pre-overnight-*", "--sort=-creatordate"])
+        if tag_res.returncode == 0:
+            tags = [ln.strip() for ln in tag_res.stdout.splitlines() if ln.strip()]
+            if tags:
+                baseline_ref_resolved = tags[0]
+
+    commit_count = 0
+    changed_files: list[str] = []
+    has_commit_delta = False
+    if head_sha and baseline_ref_resolved:
+        cnt_res = run_git(root, ["rev-list", "--count", f"{baseline_ref_resolved}..HEAD"])
+        if cnt_res.returncode == 0 and cnt_res.stdout.strip().isdigit():
+            commit_count = int(cnt_res.stdout.strip())
+            has_commit_delta = commit_count > 0
+        else:
+            err = (cnt_res.stderr or cnt_res.stdout or "unknown git error").strip()
+            reasons.append(f"git rev-list failed for {baseline_ref_resolved}..HEAD: {err}")
+        diff_res = run_git(root, ["diff", "--name-only", f"{baseline_ref_resolved}..HEAD"])
+        if diff_res.returncode == 0:
+            changed_files = [ln.strip() for ln in diff_res.stdout.splitlines() if ln.strip()]
+        if require_delta and not has_commit_delta:
+            reasons.append(
+                f"No commits since baseline {baseline_ref_resolved} (commit_count=0)"
+            )
+
+    verified = (
+        bool(head_sha)
+        and clean_tree
+        and (not baseline_missing if require_delta else True)
+        and (has_commit_delta if (require_delta and baseline_ref_resolved) else True)
+    )
+    return {
+        "command": "verify-receipt",
+        "repo": str(root),
+        "head_sha": head_sha,
+        "clean_tree": clean_tree,
+        "dirty_files": dirty_files,
+        "baseline_ref_requested": baseline_ref,
+        "baseline_ref": baseline_ref_resolved,
+        "require_delta": require_delta,
+        "commit_count": commit_count,
+        "has_commit_delta": has_commit_delta,
+        "changed_files": changed_files,
+        "verified": verified,
+        "reasons": reasons,
+    }
+
+
+def cmd_verify_receipt(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
+    payload = verify_receipt(
+        Path(args.repo),
+        baseline_ref=args.baseline_ref,
+        require_delta=not bool(args.no_require_delta),
+    )
+    return payload, (0 if payload["verified"] else 2)
+
+
+def _parse_merge_tree_conflicts(output: str) -> list[str]:
+    files: set[str] = set()
+    for raw_line in output.splitlines():
+        line = raw_line.strip()
+        if not line.startswith("CONFLICT ("):
+            continue
+        if "Merge conflict in " in line:
+            path = line.split("Merge conflict in ", 1)[1].strip()
+            if path:
+                files.add(path)
+            continue
+        if " in the way of " in line:
+            tail = line.split(" in the way of ", 1)[1]
+            path = tail.split(" from ", 1)[0].strip()
+            if path:
+                files.add(path)
+            continue
+        if "): " in line:
+            rest = line.split("): ", 1)[1].strip()
+            match = re.match(r"^(.+?)\s+(?:deleted|modified|renamed|added)\b", rest)
+            files.add(match.group(1).strip() if match else rest)
+    return sorted(files)
+
+
+def _normalize_branch_args(raw_branches: Sequence[str]) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in raw_branches:
+        for part in str(item).split(","):
+            name = part.strip()
+            if name and name not in seen:
+                seen.add(name)
+                out.append(name)
+    return out
+
+
+def check_clashes(repo_path: Path, branches: Sequence[str]) -> dict[str, Any]:
+    raw_root = Path(repo_path).expanduser()
+    branch_list = _normalize_branch_args(branches)
+    warnings: list[str] = []
+    clashes: list[dict[str, Any]] = []
+
+    if not raw_root.exists() or not raw_root.is_dir():
+        warnings.append(f"Repository path does not exist: {raw_root}")
+        return {
+            "command": "check-clashes",
+            "repo": str(raw_root),
+            "branches": branch_list,
+            "pairs_checked": 0,
+            "has_clashes": True,
+            "clashes": clashes,
+            "warnings": warnings,
+        }
+
+    root = raw_root.resolve()
+    pairs_checked = 0
+    has_clashes = False
+    for b_a, b_b in combinations(branch_list, 2):
+        pairs_checked += 1
+        res = run_git(root, ["merge-tree", "--write-tree", b_a, b_b])
+        if res.returncode == 0:
+            continue
+        if res.returncode == 1:
+            combined = f"{res.stdout}\n{res.stderr}"
+            conflicted_files = _parse_merge_tree_conflicts(combined)
+            if not conflicted_files and res.stderr.strip():
+                first_err = res.stderr.strip().splitlines()[0]
+                warnings.append(f"git merge-tree error for {b_a} vs {b_b} (rc=1): {first_err}")
+            clashes.append(
+                {
+                    "branch_a": b_a,
+                    "branch_b": b_b,
+                    "conflicted_files": conflicted_files,
+                    "exit_code": 1,
+                }
+            )
+            has_clashes = True
+        else:
+            err_text = (res.stderr or res.stdout or f"exit code {res.returncode}").strip()
+            first_line = err_text.splitlines()[0] if err_text else f"exit code {res.returncode}"
+            warnings.append(
+                f"git merge-tree failed for {b_a} vs {b_b} (rc={res.returncode}): {first_line}"
+            )
+            clashes.append(
+                {
+                    "branch_a": b_a,
+                    "branch_b": b_b,
+                    "conflicted_files": [],
+                    "exit_code": res.returncode,
+                }
+            )
+            has_clashes = True
+
+    return {
+        "command": "check-clashes",
+        "repo": str(root),
+        "branches": branch_list,
+        "pairs_checked": pairs_checked,
+        "has_clashes": has_clashes,
+        "clashes": clashes,
+        "warnings": warnings,
+    }
+
+
+def cmd_check_clashes(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
+    payload = check_clashes(Path(args.repo), args.branches)
+    return payload, (2 if payload["has_clashes"] or payload["warnings"] else 0)
+
+
 def _render_human_output(payload: dict[str, Any]) -> str:
     cmd = payload.get("command")
     if cmd == "telemetry":
@@ -1465,6 +1834,32 @@ def _render_human_output(payload: dict[str, Any]) -> str:
         for err in payload.get("errors", []):
             lines.append(f"  ERROR: {err}")
         return "\n".join(lines)
+    if cmd == "verify-receipt":
+        status = "VERIFIED" if payload.get("verified") else "FAILED"
+        lines = [
+            f"Verify Receipt [{status}] {payload.get('repo')}",
+            (
+                f"  head={payload.get('head_sha')} clean={payload.get('clean_tree')} "
+                f"baseline={payload.get('baseline_ref')} commits={payload.get('commit_count')}"
+            ),
+        ]
+        for reason in payload.get("reasons", []):
+            lines.append(f"  REASON: {reason}")
+        return "\n".join(lines)
+    if cmd == "check-clashes":
+        status = "CLASHES" if payload.get("has_clashes") else "CLEAN"
+        lines = [
+            f"Check Clashes [{status}] {payload.get('repo')} (pairs={payload.get('pairs_checked')})"
+        ]
+        for clash in payload.get("clashes", []):
+            files_str = ", ".join(clash.get("conflicted_files", [])) or "<none>"
+            lines.append(
+                f"  CLASH: {clash['branch_a']} vs {clash['branch_b']} "
+                f"(rc={clash['exit_code']}): {files_str}"
+            )
+        for w in payload.get("warnings", []):
+            lines.append(f"  WARNING: {w}")
+        return "\n".join(lines)
     return json.dumps(payload, indent=2)
 
 
@@ -1484,6 +1879,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_tel = subparsers.add_parser("telemetry", help="Gather RAM, commit, disk, and top hogs.")
     p_tel.add_argument("--studio-status", default=None, help="Path to studio status.json.")
+    p_tel.add_argument(
+        "--no-studio-status",
+        action="store_true",
+        default=False,
+        help="Disable automatic watchdog status.json detection.",
+    )
     p_tel.add_argument("--drive", default=None, help="Drive or path to check disk space on.")
     p_tel.add_argument("--top", type=int, default=10, help="Number of top memory processes.")
     p_tel.add_argument("--min-ram-gb", type=float, default=3.5, help="Minimum available RAM GB.")
@@ -1556,6 +1957,37 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_base.add_argument("--json", dest="_sub_json", action="store_true", default=False)
 
+    p_rec = subparsers.add_parser(
+        "verify-receipt",
+        help="Verify repo HEAD, clean working tree, and commit delta against night baseline.",
+    )
+    p_rec.add_argument("repo", help="Target git repository directory.")
+    p_rec.add_argument(
+        "--baseline-ref",
+        default=None,
+        help="Explicit baseline ref/tag (defaults to latest backup/pre-overnight-* tag).",
+    )
+    p_rec.add_argument(
+        "--no-require-delta",
+        action="store_true",
+        default=False,
+        help="Allow zero commits since baseline when verifying receipt.",
+    )
+    p_rec.add_argument("--json", dest="_sub_json", action="store_true", default=False)
+
+    p_clash = subparsers.add_parser(
+        "check-clashes",
+        help="Check pairwise branch merge conflicts read-only via git merge-tree --write-tree.",
+    )
+    p_clash.add_argument("repo", help="Target git repository directory.")
+    p_clash.add_argument(
+        "--branches",
+        action="append",
+        required=True,
+        help="Branch names to check pairwise (comma-separated or repeatable).",
+    )
+    p_clash.add_argument("--json", dest="_sub_json", action="store_true", default=False)
+
     return parser
 
 
@@ -1570,6 +2002,10 @@ def main(argv: list[str] | None = None) -> int:
         payload, rc = cmd_scan_projects(args)
     elif args.command == "baseline-git":
         payload, rc = cmd_baseline_git(args)
+    elif args.command == "verify-receipt":
+        payload, rc = cmd_verify_receipt(args)
+    elif args.command == "check-clashes":
+        payload, rc = cmd_check_clashes(args)
     else:
         parser.error(f"Unknown command: {args.command}")
         return 2

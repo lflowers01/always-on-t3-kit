@@ -285,6 +285,30 @@
     updateMachineTabsUI();
   }
 
+  function resolvePreferredMachine(validIds, fallbackId) {
+    try {
+      const searchParams = new URLSearchParams(window.location.search || '');
+      const fromQuery = (searchParams.get('machine') || '').trim().toLowerCase();
+      if (validIds.includes(fromQuery)) return fromQuery;
+
+      const rawHash = (window.location.hash || '').replace(/^#/, '').replace(/^\?/, '');
+      if (rawHash) {
+        const hashParams = new URLSearchParams(rawHash);
+        const fromHash = (hashParams.get('machine') || '').trim().toLowerCase();
+        if (validIds.includes(fromHash)) return fromHash;
+      }
+    } catch (_err) {
+      // Ignore URL parsing errors
+    }
+    try {
+      const stored = (window.localStorage.getItem('atv.machine') || '').trim().toLowerCase();
+      if (validIds.includes(stored)) return stored;
+    } catch (_err) {
+      // Ignore storage errors
+    }
+    return fallbackId;
+  }
+
   async function loadConfig() {
     try {
       const res = await fetch('/api/config', { cache: 'no-store' });
@@ -300,8 +324,9 @@
             }
           }
         }
-        const defMachine = cfg.default_machine || cfg.machines[0].id || 'local';
-        state.machine = defMachine;
+        const validIds = cfg.machines.map((m) => m.id).filter(Boolean);
+        const defMachine = cfg.default_machine || validIds[0] || 'local';
+        state.machine = resolvePreferredMachine(validIds, defMachine);
       }
     } catch (_err) {
       // Fall back to single local machine
@@ -365,22 +390,27 @@
   function updateOfflineBanner(snap) {
     if (!snap) {
       dom.offlineBanner.classList.add('hidden');
+      dom.offlineBanner.classList.remove('is-subtle');
       return;
     }
     let msg = '';
+    let subtle = false;
     if (snap.online === false) {
       const label = getMachineLabel(snap.machine);
       const detail = snap.error ? ' (' + snap.error + ')' : '';
       const seen = snap.last_seen_at ? ' Last seen ' + formatRelativeTime(snap.last_seen_at) + '.' : '';
       msg = label + ' is currently offline' + detail + '.' + seen;
     } else if (state.machine === 'all' && state.machineMeta.peer && state.machineMeta.peer.online === false) {
-      msg = getMachineLabel('peer') + ' is currently offline or asleep. Showing live ' + getMachineLabel('local') + ' data.';
+      msg = getMachineLabel('peer') + ' is offline or asleep \u2014 showing live ' + getMachineLabel('local') + ' data.';
+      subtle = true;
     }
     if (msg) {
       dom.offlineBannerText.textContent = msg;
+      dom.offlineBanner.classList.toggle('is-subtle', subtle);
       dom.offlineBanner.classList.remove('hidden');
     } else {
       dom.offlineBanner.classList.add('hidden');
+      dom.offlineBanner.classList.remove('is-subtle');
     }
   }
 
@@ -416,7 +446,9 @@
     const activeCount = ((snap.nodes) || []).filter((n) => {
       if (n.kind === 'root' || n.kind === 'project') return false;
       if (n.archived) return false;
-      return n.status !== 'settled' && n.status !== 'snoozed';
+      if (n.status === 'settled' || n.status === 'snoozed' || n.settled || n.snoozed) return false;
+      if (hasInactiveAncestor(n)) return false;
+      return true;
     }).length;
     if (state.machineMeta[m]) {
       state.machineMeta[m].online = snap.online !== false;
@@ -702,7 +734,24 @@
   }
 
   function isCoordinatorNode(node) {
-    return Boolean(node && node.kind === 'root' && node.machine === 'local' && node.id !== 'root:all');
+    return Boolean(node && node.kind === 'root' && node.machine === 'local' && node.id !== 'root:all' && !String(node.id || '').startsWith('root:'));
+  }
+
+  function hasInactiveAncestor(node, opts) {
+    if (!node || node.kind !== 'subagent') return false;
+    if (node.status === 'running' || node.status === 'waiting') return false;
+    const checkArchived = !(opts && opts.showArchived);
+    const checkSettled = !(opts && opts.showSettled);
+    const checkSnoozed = !(opts && opts.showSnoozed);
+    const ancestors = getAncestors(node.id);
+    for (const ancId of ancestors) {
+      const anc = state.nodeById.get(ancId);
+      if (!anc || anc.kind === 'root' || anc.kind === 'project') continue;
+      if (checkArchived && anc.archived) return true;
+      if (checkSettled && (anc.settled || anc.status === 'settled')) return true;
+      if (checkSnoozed && (anc.snoozed || anc.status === 'snoozed')) return true;
+    }
+    return false;
   }
 
   function nodeMatchesBaseVisibility(node) {
@@ -710,6 +759,7 @@
     if (node.archived && !state.showArchived) return false;
     if ((node.settled || node.status === 'settled') && !state.showSettled) return false;
     if ((node.snoozed || node.status === 'snoozed') && !state.showSnoozed) return false;
+    if (hasInactiveAncestor(node, { showArchived: state.showArchived, showSettled: state.showSettled, showSnoozed: state.showSnoozed })) return false;
     return true;
   }
 
@@ -726,6 +776,7 @@
       node.kind,
       proj.name,
       node.machine,
+      getMachineLabel(node.machine),
     ]
       .filter(Boolean)
       .join(' ')
@@ -914,6 +965,9 @@
         btn.appendChild(el('span', 'project-badge', p.emoji || p.badge));
       }
       btn.appendChild(el('span', '', truncate(p.title || p.name || pid, 26)));
+      if (state.machine === 'all' && state.machines.length > 1 && p.machine && p.machine !== 'all') {
+        btn.appendChild(el('span', 'project-host-tag is-' + p.machine, getMachineLabel(p.machine)));
+      }
       btn.appendChild(el('span', 'project-count', String(count)));
       btn.addEventListener('click', () => {
         if (state.activeProjects.has(pid)) {
@@ -1307,6 +1361,9 @@
     stDot.style.background = statusColor(node.status);
     row.appendChild(stDot);
     row.appendChild(el('span', '', statusLabel(node.status)));
+    if (state.machines.length > 1 && node.machine && node.machine !== 'all') {
+      row.appendChild(el('span', 'tooltip-machine is-' + node.machine, getMachineLabel(node.machine)));
+    }
     if (node.model) row.appendChild(el('span', '', formatShortModel(node.model)));
     const dur = formatDuration(getNodeDurationSec(node));
     if (dur) row.appendChild(el('span', '', dur));
@@ -1387,6 +1444,7 @@
       const g = svgEl('g', {
         class: classes.join(' '),
         'data-id': node.id,
+        'data-host': node.machine || '',
         transform: 'translate(' + pos.x.toFixed(1) + ',' + pos.y.toFixed(1) + ')',
       });
 
@@ -1444,6 +1502,12 @@
       titleEl.textContent = truncate(titlePrefix + (node.title || node.id), isCoordRoot ? 22 : (dims.isRoot ? 26 : 24));
       g.appendChild(titleEl);
 
+      const showNodeMachineTag =
+        state.machine === 'all' &&
+        state.machines.length > 1 &&
+        node.kind !== 'root' &&
+        node.machine &&
+        node.machine !== 'all';
       const metaParts = [statusLabel(node.status)];
       if (node.model) metaParts.push(formatShortModel(node.model));
       const dur = formatDuration(getNodeDurationSec(node));
@@ -1453,7 +1517,18 @@
         x: isCoordRoot ? -halfW + 45 : -halfW + 13,
         y: 14,
       });
-      metaEl.textContent = truncate(metaParts.join(' \u00b7 '), 30);
+      if (showNodeMachineTag) {
+        const tagSpan = svgEl('tspan', {
+          class: 'node-machine-tag is-' + node.machine,
+        });
+        tagSpan.textContent = getMachineLabel(node.machine);
+        metaEl.appendChild(tagSpan);
+        const restSpan = svgEl('tspan', {});
+        restSpan.textContent = ' \u00b7 ' + truncate(metaParts.join(' \u00b7 '), 24);
+        metaEl.appendChild(restSpan);
+      } else {
+        metaEl.textContent = truncate(metaParts.join(' \u00b7 '), 30);
+      }
       g.appendChild(metaEl);
 
       if (hasKids && state.viewMode === 'tree') {
@@ -1702,7 +1777,7 @@
     chipRow.appendChild(projChip);
     if (node.machine) {
       const machineLabel = getMachineLabel(node.machine);
-      chipRow.appendChild(el('span', 'badge badge-mono', machineLabel));
+      chipRow.appendChild(el('span', 'badge badge-mono badge-machine is-' + node.machine, machineLabel));
     }
     dom.inspectorBody.appendChild(chipRow);
 
@@ -1985,6 +2060,14 @@
     const validIds = state.machines.map((m) => m.id);
     if (!validIds.includes(machine) || machine === state.machine) return;
     state.machine = machine;
+    try {
+      localStorage.setItem('atv.machine', machine);
+    } catch (_) {}
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('machine', machine);
+      history.replaceState(null, '', url.pathname + url.search + url.hash);
+    } catch (_) {}
     state.snapshot = null;
     state.resyncInFlight = false;
     state.pendingResyncRevision = 0;

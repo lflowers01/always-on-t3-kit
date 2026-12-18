@@ -1,12 +1,12 @@
 # Third-Party Notices
 
-`always-on-t3-kit` is licensed under the MIT License (see `LICENSE`). The lean `skills/` pack (14 core skills) includes third-party open-source skills redistributed under the MIT License. Their copyright notices and license terms are preserved below.
+`always-on-t3-kit` is licensed under the MIT License (see `LICENSE`). The `skills/` pack (21 core skills) includes third-party open-source skills redistributed under the MIT License. Their copyright notices and license terms are preserved below.
 
 ---
 
-## 1. pstack (`unslop`, `swarm`) (MIT License)
+## 1. pstack (`unslop`, `swarm`, `in-your-own-words`, `sharpen`, `reframe`) (MIT License)
 
-- **Included skills:** `unslop`, `swarm`.
+- **Included skills:** `unslop`, `swarm`, `in-your-own-words`, `sharpen`, `reframe`.
 - **Upstream:** https://github.com/cursor/plugins (`pstack`) and https://github.com/michael-denyer/pstack-claude
 
 ```

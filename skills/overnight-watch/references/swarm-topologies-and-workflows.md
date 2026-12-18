@@ -1,79 +1,78 @@
-# Cross-Thread Swarm Topologies, Sibling Contracts, and Workflow Pipelines
+# Cross-Thread Swarm Topologies, Collaboration, and Workflow Pipelines
 
-Reference guide for `overnight-watch` when routing optimal swarm topologies across T3 threads, wiring `--sibling-contracts` read-only export directories, launching `Depth 1 -> Depth 2` Swarms-Inside-Swarms, running native Antigravity `run_workflow` scripts, and broadcasting 15-minute `reminder-targets` nudges.
+Reference guide for `overnight-watch` when routing per-thread swarm topologies, coordinating related threads via `thread-collab` and `--sibling-contracts`, running unified 15-minute stall-triggered ticks, launching `Depth 1 -> Depth 2` Swarms-Inside-Swarms, and executing native Antigravity `run_workflow` scripts.
 
 ## 1. Per-Thread Topology Routing & `--topology-overrides`
 
-Compute deterministic per-thread topology assignments during each supervisor pass:
+Compute deterministic per-thread topology assignments during each 15-minute tick:
 
 ```bash
 python ~/.agents/skills/overnight-watch/scripts/t3_watch_ledger.py classify \
   --threads <scratch>/threads.json --all-threads <scratch>/all_threads.json \
-  --priority-ids thr-1001,thr-1002 --supervisor-id <id> \
-  --watcher-ids <csv> --dnd-ids <csv> \
+  --supervisor-id <id> --watcher-ids <csv> --dnd-ids <csv> \
+  [--priority-ids thread-cost-01,thread-sync-01] \
   --sibling-contracts <scratch>/sibling_contracts.json \
-  --topology-overrides thr-1001=scout_synth,cons0001=tournament --json
+  --topology-overrides thread-cost-01=scout_synth,thread-viewer-01=tournament --json
 ```
 
 | `recommended_topology` | Coupling & Scope Trigger | Worker Allocation (`emulated_antigravity` Only, Zero Flash) | Write & Isolation Contract |
 | --- | --- | --- | --- |
-| `scout_synth` | Coupled `2-10`-file shared-schema, fixture, UI, or metric pipeline (`rho_x >= 0.35`) | `3-5` parallel read-only scouts (`gemini-4-neon` `xhigh`, `< 600`-token `ScoutBrief`) -> `1` cohesive writer (`gemini-4-neon` `xhigh` or `carbon` `high`) | Single writer owns coupled files; blind `L5` falsifies |
-| `dag_swarm` | `3+` modules split along clean bridge edges (`rho_x < 0.35`) | `3-8+` concurrent builders (`gemini-4-neon` `xhigh`) + `1` `L3` barrel wirer + `1` `L5` skeptic (`gemini-4-carbon` `high`) | Pairwise-disjoint `W(i) intersect W(j) == empty` + `symbol-contract` |
-| `tournament` | Hard algorithmic, formal proof, UI redesign, or 3D bottleneck | `K = 3..5` isolated candidates (`gemini-4-neon` / `gemini-4-hydrogen` `xhigh`) + AST dedup + `L5` | Locked `immutable_harness_files`; isolated `worktree` / `branch` per candidate |
-| `synthesis_studio` | Research reports, technical specs, strategy or math memos | `K = 3..5` lens proposers (`carbon` `high` / `neon` `xhigh`) -> anonymized critique -> `1` synthesizer | Zero `git init`; enforce `render-table`, `check-table-parity`, `check-prose` |
+| `scout_synth` | Coupled `2-10`-file shared-schema, fixture, UI, or metric pipeline (`rho_x >= 0.35`) | `3-5` parallel read-only scouts (`gemini-4-neon`, `< 600`-token `ScoutBrief`) -> `1` cohesive writer (`gemini-4-neon` or `gemini-4-carbon`) | Single writer owns coupled files; blind `L5` falsifies |
+| `dag_swarm` | `3+` modules split along clean bridge edges (`rho_x < 0.35`) | `3-8+` concurrent builders (`gemini-4-neon`) + `1` `L3` barrel wirer + `1` `L5` skeptic (`gemini-4-carbon` `high`) | Pairwise-disjoint `W(i) intersect W(j) == empty` + `symbol-contract` |
+| `tournament` | Hard algorithmic, formal proof, UI redesign, or 3D bottleneck | `K = 3..5` isolated candidates (`gemini-4-neon` / `gemini-4-hydrogen`) + AST dedup + `L5` | Locked `immutable_harness_files`; isolated `worktree` / `branch` per candidate |
+| `synthesis_studio` | Research reports, technical specs, strategy or math memos | `K = 3..5` lens proposers (`gemini-4-neon`) -> anonymized critique -> `1` synthesizer | Zero `git init`; enforce `render-table`, `check-table-parity`, `check-prose` |
 | `hierarchical_subswarm` | Large multi-subsystem repo (`> 4,000` exploration tokens across `2+` sub-slices) | `Depth 1` `TypeName: "self"`, `Model: "inherit"` sub-coordinators -> `Depth 2` leaf specialist swarms | `W(child) subseteq W(parent)`, `Workspace: "share"` at `Depth 1`, zero `Depth 3` |
 | `run_workflow_pipeline` | Multi-stage coded fan-out/aggregate loops on native Antigravity | Python `run_workflow` script (`phase` / `parallel` / `pipeline`, `type_name="self"`, `model="inherit"`) | Disjoint slice writes or structured JSON `schema` patches; zero `*flash*` |
 
-Pin explicit per-thread overrides on the CLI via `--topology-overrides thr-1001=scout_synth,thr-1002=hierarchical_subswarm,thr-1003=run_workflow_pipeline`.
+Pin explicit per-thread overrides on the CLI via `--topology-overrides thread-cost-01=scout_synth,thread-search-01=hierarchical_subswarm,thread-backtest-01=run_workflow_pipeline`.
 
-## 2. Cross-Thread Sibling Collaboration Contracts (`--sibling-contracts`)
+## 2. Cross-Thread Collaboration (`thread-collab`, `--sibling-contracts`, `check-clashes`)
 
-When two watched threads produce and consume related artifacts (such as signal/replay research feeding `sim-bot`, or `mesh-exporter` GLB/material exporters feeding a 3D game repo), declare an explicit contract in `<scratch>/sibling_contracts.json`:
+Use `thread-collab` for live coordination across active sibling threads and `--sibling-contracts` when two threads exchange generated artifacts:
+
+1. **`thread-collab` silent harvest & queue handoffs:** Run `python -I -B ~/.agents/skills/thread-collab/scripts/sibling_digest.py --current-thread <id> --json` before sending cross-thread updates. Send only actionable `EXPLICIT_HANDOFF` or `CONTRACT_SYNC` notices with `[THREAD-COLLAB]` via `t3_thread_send(mode: "queue")`; skip noise with `REPLY_SKIP`.
+2. **Read-only export contracts (`--sibling-contracts`):** When a producer thread generates verified artifacts for a consumer thread (for example, a mesh exporter feeding a scene viewer), declare `<scratch>/sibling_contracts.json`:
 
 ```json
 {
   "contracts": [
     {
-      "producer_id": "mcp:launch:prod0001",
-      "consumer_id": "cons0001",
-      "shared_export_dir": "~/exports/mesh_shared",
-      "producer_write_set": ["~/mesh-exporter", "~/exports/mesh_shared"],
-      "consumer_write_set": ["~/work/3d-sandbox-game"],
-      "artifact_description": "Verified GLB mesh and BC7/ATI2N texture export batches"
+      "producer_id": "thread-export-01",
+      "consumer_id": "thread-viewer-01",
+      "shared_export_dir": "~/exports/shared_assets",
+      "producer_write_set": ["~/projects/mesh-exporter", "~/exports/shared_assets"],
+      "consumer_write_set": ["~/projects/scene-viewer"],
+      "artifact_description": "Verified GLB mesh and texture export batches"
     }
   ]
 }
 ```
 
-- **Disjoint write boundary (`W(producer) intersect W(consumer) == empty`):** `producer` owns all writes inside `producer_write_set` including `shared_export_dir` (`access_mode: "read_write_export"`, writing `manifest.json` with SHA-256 digests and source git commit SHA after tests pass). `consumer` treats `shared_export_dir` strictly read-only (`access_mode: "read_only_import"`) and writes only inside `consumer_write_set`. Any overlapping path sets `sibling_contract_validation.valid = false`.
-- **Parent relay:** The supervisor checks `sibling_contract_validation.valid == true` and relays verified export batch SHAs between `producer_id` and `consumer_id` via `t3_thread_send(mode: "auto")`.
+- **Disjoint write boundary (`W(producer) intersect W(consumer) == empty`):** `producer` writes `shared_export_dir` + `manifest.json` (SHA-256 digests and source commit SHA after tests pass). `consumer` treats `shared_export_dir` strictly read-only. Any overlapping write path fails `sibling_contract_validation`, and multi-branch repo collisions are caught read-only by `overnight_preflight.py check-clashes <repo> --branches <b1,b2> --json` (routed to `P1`).
 
-## 3. Consolidated 15-Minute `reminder-targets` Cron (`*/15 * * * *`)
+## 3. Unified 15-Minute `tick --json` & Stall/Thrash Nudges
 
-When the operator asks to remind active chats every 15 minutes to Mega-Swarm or spawn Swarms-Inside-Swarms, arm a single standing supervisor cron (`schedule(CronExpression: "*/15 * * * *", Prompt: "15m Mega-Swarm reminder pass: snapshot threads, run reminder-targets, and nudge active running threads.")`) and filter recipients deterministically:
+Run one unified 15-minute `schedule` cadence (`CronExpression: "*/15 * * * *"` or 900s one-shot timer) backed by `night_state.json` stored outside target repos (`<artifactDir>/scratch/night_state.json`):
 
 ```bash
-python ~/.agents/skills/overnight-watch/scripts/t3_watch_ledger.py reminder-targets \
+python ~/.agents/skills/overnight-watch/scripts/t3_watch_ledger.py tick \
+  --state-path <scratch>/night_state.json \
   --threads <scratch>/threads.json --all-threads <scratch>/all_threads.json \
-  --priority-ids thr-1001,thr-1002 --supervisor-id <id> \
-  --watcher-ids <csv> --dnd-ids <csv> \
-  --verified-complete-ids <csv> \
-  --sibling-contracts <scratch>/sibling_contracts.json \
-  --topology-overrides thr-1001=scout_synth,cons0001=tournament \
-  [--no-ram-cap] --json
+  --telemetry-json <scratch>/telemetry.json \
+  --proxy-health-url http://127.0.0.1:48765/health \
+  --supervisor-id <id> --watcher-ids <csv> --dnd-ids <csv> \
+  [--priority-ids <csv>] [--verified-complete-ids <csv>] \
+  [--sibling-contracts <scratch>/sibling_contracts.json] \
+  [--topology-overrides <id=topology,...>] [--no-new-projects] [--no-ram-cap] --json
 ```
 
-- **Sent (`targets`):** Active `status == "running"` watched work threads (`priority_existing`, `active_existing`, `local_spawned`) with zero blocking delegate or background waits and valid sibling contracts. Send each entry's `reminder_message` via `t3_thread_send(mode: "auto")`.
-- **Skipped automatically (`skipped` with explicit `skip_reason`):**
-  1. `waiting`-on-delegate threads (`blockedOnThreadWait == true` or `status == "waiting"` -> `"waiting_on_delegated_children"`).
-  2. Reactive `pendingBackgroundTasks` waits (`len(pendingBackgroundTasks) > 0` -> `"reactive_pending_background_tasks"`).
-  3. `do_not_disturb` / live interactive study, exam, tutor, flashcard, practice quiz, and pinned threads (`"do_not_disturb_interactive"`).
-  4. Child subagents (`"subagent_read_only_thread"`) and control-plane watchers (`"supervisor_or_watcher_control_plane"`).
-  5. `stop-gate`-verified `completed` threads (`--verified-complete-ids` -> `"stop_gate_verified_complete"`), snoozed or archived threads (`"snoozed_or_archived"`), non-running threads (`"not_running_turn"`), already settled threads (`"already_settled"`), and overlapping sibling contracts (`"sibling_write_set_overlap"`).
+- **Nudge only on stall or thrash:** Emit nudges via `t3_thread_send(mode: "auto")` ONLY when a watched thread hits `idle >= 30m` OR `consecutive_no_progress >= 3`. Automatically skip `blockedOnThreadWait`, `pendingBackgroundTasks`, human-wait, `do_not_disturb`, snoozed/archived threads, subagents, control-plane watchers, verified-complete threads (`verify-receipt` + `stop-gate`), and overlapping sibling write sets.
+- **Circuit breakers & alert tiers:** Each thread trips `OPEN` (`BLOCKED_FOR_MORNING`, routed to `P1`) after `max_nudges = 3` without verified progress. If `:48765/health` fails or `connector.sso_reauth_needed == true`, the global breaker trips `OPEN`, halts all nudges, and fires a `P0` alert (`ntfy` + email to `operator@example.com`). Routine healthy ticks log silently to `night_state.json` (`P2`).
+- **Explicit `--no-ram-cap` uncapped mode:** When the operator explicitly removes RAM/worker caps and asks for 15-minute Mega-Swarm reminders, pass `--no-ram-cap` to `telemetry`, `wave-gate`, and `reminder-targets` while still honoring `blockedOnThreadWait`, `pendingBackgroundTasks`, DND, circuit breakers, and `< 12.0 GB` acute disk `P0` alerts.
 
 ## 4. Swarms-Inside-Swarms (`Depth 1 -> Depth 2` `W(child) subseteq W(parent)`)
 
-For `hierarchical_subswarm`, the thread coordinator (`Depth 0`) delegates subsystem ownership to `Depth 1` sub-coordinators (`TypeName: "self"`, `Model: "inherit"`, `Workspace: "share"`), and each `Depth 1` sub-coordinator fans out `Depth 2` leaf workers (`Workspace: "inherit"` inside that shared workspace, zero nested worktrees, zero `Depth 3` spawns):
+For `hierarchical_subswarm`, the thread coordinator (`Depth 0`) delegates subsystem ownership to `Depth 1` sub-coordinators (`TypeName: "self"`, `Model: "inherit"`, `Workspace: "share"`), and each `Depth 1` sub-coordinator fans out `Depth 2` leaf workers (`Workspace: "inherit"`, zero nested worktrees, zero `Depth 3` spawns):
 
 ```json
 {
@@ -81,7 +80,7 @@ For `hierarchical_subswarm`, the thread coordinator (`Depth 0`) delegates subsys
   "Model": "inherit",
   "Workspace": "share",
   "Role": "Engine Sub-Swarm Coordinator",
-  "Prompt": "## INHERITED MODE: FULL ZERG COOK MODE (ACTIVE)\nDepth 1 of max_recursion_depth: 2. Read ~/.agents/skills/zerg/SKILL.md and ~/.agents/skills/relentless-goal/SKILL.md first.\nOwned parent slice W(parent): ['src/engine/', 'tests/engine/']. Fan out 3 parallel Depth 2 leaf specialists (TypeName: 'self', Model: 'inherit', Workspace: 'inherit', zero Flash) with pairwise-disjoint W(child_i) subseteq W(parent): (1) src/engine/parser.py, (2) src/engine/solver.py, (3) tests/engine/test_solver.py. Each Depth 2 brief must forbid further subagent spawns. Run pytest and return verified diff summary via send_message."
+  "Prompt": "Workflow mode: thorough verification (active)\nDepth 1 of max_recursion_depth: 2. Read ~/.agents/skills/zerg/SKILL.md and ~/.agents/skills/relentless-goal/SKILL.md first.\nOwned parent slice W(parent): ['src/engine/', 'tests/engine/']. Fan out 3 parallel Depth 2 leaf specialists (TypeName: 'self', Model: 'inherit', Workspace: 'inherit', zero Flash) with pairwise-disjoint W(child_i) subseteq W(parent): (1) src/engine/parser.py, (2) src/engine/solver.py, (3) tests/engine/test_solver.py. Each Depth 2 brief must forbid further subagent spawns. Run pytest and return verified diff summary via send_message."
 }
 ```
 
@@ -91,7 +90,7 @@ Save multi-stage orchestration scripts to `<artifactDir>/scratch/zerg_pipeline_w
 
 ```python
 COOK_HEADER = (
-    "## INHERITED MODE: FULL ZERG COOK MODE (ACTIVE)\n"
+    "Workflow mode: thorough verification (active)\n"
     "Read ~/.agents/skills/zerg/SKILL.md and ~/.agents/skills/relentless-goal/SKILL.md first. "
     "Spawn zero Flash models.\n"
 )
@@ -122,7 +121,10 @@ build_reports = await parallel(list(zip(SLICES, scout_briefs)), lambda pair: age
 ))
 
 phase("L3-L5 Integration Gate and Blind Falsifier")
-gate_steps = ["Wire barrel exports and run python -m pytest -q", "Run blind L5 >=3 counterexample probes passing baseline self-oracle"]
+gate_steps = [
+    "Wire barrel exports and run python -m pytest -q",
+    "Loop blind L5 (>=3 counterexample probes passing baseline self-oracle) + pstack thermos with no round cap until only non-critical warnings or zero issues remain on final HEAD",
+]
 gate_results = await pipeline(gate_steps, lambda step_goal: agent(
     prompt=f"{COOK_HEADER}{step_goal}. Prior slice status: {build_reports}.",
     schema={"type": "object", "properties": {"step": {"type": "string"}, "unresolved_defects": {"type": "integer"}}, "required": ["step", "unresolved_defects"]},

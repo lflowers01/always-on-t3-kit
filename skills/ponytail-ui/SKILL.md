@@ -1,6 +1,6 @@
 ---
 name: ponytail-ui
-description: "Forces minimal, crisp, high-utility UI and UX by subtracting AI-slop bloat (gratuitous cards, badge/pill spam, neon-glow or glassmorphism chrome, redundant nav/toolbars, decorative KPI widgets, unnecessary modals/wizards, and cramped mobile layouts) while preserving accessibility and craft. Levels: lite, full (default), ultra. Use when designing, laying out, styling, decluttering, or UX-reviewing utility apps, dashboards, settings, forms, tables, components, or mobile screens where clarity and low chrome win, or when the user says 'ponytail-ui', 'ponytail ux', 'minimal UI', 'clean up this UI', 'strip UI bloat', or 'less clutter'. Do NOT use for backend-only code, frontend state/data/type-only bugfixes, CLI tools, pure copywriting, pure design-hillclimb capture/grading runs, or expressive/editorial/maximalist visual briefs."
+description: "Minimal, low-chrome UI/UX (lite/full/ultra) cutting AI-slop bloat (extra cards, badges, glow, clutter) in utility apps, dashboards, forms, tables, and mobile UI. Trigger: 'ponytail-ui', 'minimal UI', 'strip UI bloat', 'less clutter'. Skip backend, CLI, or maximalist briefs."
 license: MIT
 ---
 

@@ -20,6 +20,7 @@ This checklist runs on every heartbeat tick via `python -B {{KIT_ROOT}}/control_
 - Open `~/.t3/userdata/statev2.sqlite` read-only (`mode=ro`) and check non-archived, non-deleted `projection_threads` and `projection_thread_sessions`.
 - Flag any session in `error` or `failed` state or carrying a non-empty `last_error`.
 - Respect protected threads (`do_not_disturb`, pinned threads, and any custom patterns in `[guards].protected_title_patterns`).
+- For unattended overnight supervision (`overnight-watch`), run the single deterministic SQLite tick `python -B ~/.agents/skills/overnight-watch/scripts/t3_watch_ledger.py tick --sqlite --state-path ~/.t3/overnight-watch/night_state.json --no-new-projects --json` to persist per-thread state, manage `HALF_OPEN` recovery probes after the 3-retry Stage-7 upstream-timeout cap (`BLOCKED_FOR_MORNING`), and flag Round 3+ `thermo-nuclear-code-quality-review` churn.
 
 ## 4. Anti-Spam Alerting
 
