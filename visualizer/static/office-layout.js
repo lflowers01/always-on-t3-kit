@@ -54,8 +54,8 @@
           title: title,
           isCoordinatorZone: isCoord,
           machine: isCoord ? "local" : normalizeMachineKey(n.machine || meta.machine),
-          color: isMB ? MASTER_GOLD : (n.project_color || meta.color || "#60a5fa"),
-          badge: isMB ? "MB" : (n.project_badge || meta.badge || ""),
+          color: isCoord ? MASTER_GOLD : (n.project_color || meta.color || "#60a5fa"),
+          badge: isCoord ? "CO" : (n.project_badge || meta.badge || ""),
           threads: [],
           subagents: []
         };

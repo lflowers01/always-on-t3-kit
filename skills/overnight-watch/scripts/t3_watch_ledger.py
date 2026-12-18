@@ -30,7 +30,10 @@ _FALLBACK_ALIASES: dict[str, str] = {
     "critical": "critical", "high": "tight", "tight": "tight", "elevated": "lean",
     "lean": "lean", "normal": "ok", "ok": "ok", "roomy": "roomy", "mega": "roomy", "roomy_shared": "roomy",
 }
-_FALLBACK_WATCHDOG = Path.home() / "master-boss" / "runtime" / "status.json"
+_FALLBACK_WATCHDOG = Path(
+    os.environ.get("T3_KIT_WATCHDOG_STATUS")
+    or str(Path.home() / ".always-on-t3" / "runtime" / "watchdog_status.json")
+)
 _TIER_RANK: dict[str, int] = {"critical": 0, "tight": 1, "lean": 2, "ok": 3, "roomy": 4}
 
 try:
@@ -1020,18 +1023,28 @@ def save_night_state(state_path: Path, state: dict[str, Any]) -> None:
     _atomic_write_json(state_path, state, forbid_git_repo=True)
 
 
-def _default_proxy_probe(url: str, timeout: float = 2.0) -> tuple[bool, str | None]:
+DEFAULT_PROXY_PROBE_MAX_BYTES = 4 * 1024 * 1024
+
+
+def _default_proxy_probe(
+    url: str,
+    timeout: float = 2.0,
+    max_bytes: int = DEFAULT_PROXY_PROBE_MAX_BYTES,
+) -> tuple[bool, str | None]:
     try:
         with urllib.request.urlopen(url, timeout=timeout) as resp:
             code = int(getattr(resp, "status", 200))
-            body = resp.read(4096).decode("utf-8", errors="replace").strip()
+            raw = resp.read(max_bytes + 1)
             if code != 200:
                 return False, f"proxy_http_{code}"
+            if len(raw) > max_bytes:
+                return False, "proxy_health_truncated"
+            body = raw.decode("utf-8", errors="replace").strip()
             if body.startswith("{"):
                 try:
                     data = json.loads(body)
                 except json.JSONDecodeError:
-                    return True, None
+                    return False, "proxy_health_invalid_json"
                 if isinstance(data, dict):
                     if data.get("sso_reauth_needed") is True or data.get("signed_out") is True:
                         return False, "proxy_sso_reauth_needed"
@@ -1073,7 +1086,7 @@ def check_global_provider_breaker(
             "state": "OPEN", "tripped": True, "reason": r_str, "tripped_at": tripped_at, "probe_ok": probe_ok,
             "alert": {
                 "severity": "P0", "code": "GLOBAL_PROVIDER_BREAKER_OPEN", "reason": r_str, "proxy_health_url": proxy_health_url,
-                "remediation": "Do not restart-loop gemproxy; surface :8443 Tailscale warm-tab re-auth URL or inspect proxy health.",
+                "remediation": "Do not restart-loop gemproxy; inspect control_plane/boss_ctl.py status --json and alert the operator to re-authenticate if signed out.",
             },
         }
     return {"state": "HALF_OPEN" if prev_state == "OPEN" else "CLOSED", "tripped": False, "reason": None, "tripped_at": None, "probe_ok": probe_ok, "alert": None}
@@ -1699,7 +1712,7 @@ def evaluate_wave_gate(
     if tel.get("new_spawns_allowed") is False:
         wd_blocks.append("watchdog new_spawns_allowed is false"); hints.append("Wait for host watchdog pressure_band to recover.")
     if tel.get("sso_reauth_needed") is True:
-        wd_blocks.append("watchdog connector.sso_reauth_needed is true"); hints.append("Surface :8443 Tailscale warm-tab re-auth URL via boss_ctl.py vault-reauth.")
+        wd_blocks.append("watchdog connector.sso_reauth_needed is true"); hints.append("Inspect control_plane/boss_ctl.py status --json and alert the operator to re-authenticate the connector.")
     if tel.get("effective_tier") == "critical":
         wd_blocks.append("watchdog or telemetry tier is critical"); hints.append("Wait for critical resource pressure to recover.")
     if tel.get("max_subagents_per_wave") == 0:

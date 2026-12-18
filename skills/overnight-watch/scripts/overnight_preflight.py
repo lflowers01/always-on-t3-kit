@@ -476,8 +476,9 @@ STUDIO_LEVEL_ALIASES: dict[str, str] = {
     "roomy_shared": "roomy",
 }
 
-DEFAULT_HOST_WATCHDOG_STATUS: Path = (
-    Path.home() / "master-boss" / "runtime" / "status.json"
+DEFAULT_HOST_WATCHDOG_STATUS: Path = Path(
+    os.environ.get("T3_KIT_WATCHDOG_STATUS")
+    or str(Path.home() / ".always-on-t3" / "runtime" / "watchdog_status.json")
 )
 
 _TIER_RANK: dict[str, int] = {"critical": 0, "tight": 1, "lean": 2, "ok": 3, "roomy": 4}

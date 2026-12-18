@@ -1,6 +1,6 @@
 # Optional Upstream Skills
 
-To keep `always-on-t3-kit` lean (14 core skills) and strictly MIT compatible, third-party skill collections and copyleft skills are not vendored in this repository. Install any of the upstream packs below directly into `~/.agents/skills/` if you want them.
+To keep `always-on-t3-kit` lean (21 core skills) and strictly MIT compatible, third-party skill collections and copyleft skills are not vendored in this repository. Install any of the upstream packs below directly into `~/.agents/skills/` if you want them.
 
 ## Engineering Principles & Review Packs
 

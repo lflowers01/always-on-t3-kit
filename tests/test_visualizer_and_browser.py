@@ -961,3 +961,48 @@ def test_visualizer_static_asset_integrity_and_sanitization() -> None:
     assert ".office-coordinator-img" in office_css
     office_sprites_js = (static_dir / "office-sprites.js").read_text(encoding="utf-8")
     assert "/static/favicon.svg" in office_sprites_js
+
+
+def test_office_layout_runtime_executes_in_node() -> None:
+    import shutil
+    import subprocess
+
+    node_bin = shutil.which("node")
+    assert node_bin is not None, "node must be installed to verify OfficeLayout runtime"
+    props_js = (VISUALIZER_DIR / "static" / "office-props.js").resolve()
+    layout_js = (VISUALIZER_DIR / "static" / "office-layout.js").resolve()
+    script = (
+        "const fs = require('fs');"
+        "global.window = {};"
+        "eval(fs.readFileSync(process.argv[1], 'utf8'));"
+        "eval(fs.readFileSync(process.argv[2], 'utf8'));"
+        "const ctx = { activeMachine: 'local' };"
+        "const rootNodes = [{ id: 'coord-1', kind: 'root', title: 'Coordinator', machine: 'local', status: 'running' }];"
+        "const agentNodes = ["
+        "  { id: 't-coord', kind: 'thread', parent_id: 'coord-1', project_id: 'proj:coord', project_title: 'Coordinator', title: 'Coord Thread', machine: 'local', status: 'running' },"
+        "  { id: 't-app', kind: 'thread', parent_id: 'coord-1', project_id: 'proj:app', project_title: 'Demo App', title: 'Build Feature', machine: 'local', status: 'running' },"
+        "  { id: 's-1', kind: 'subagent', parent_id: 't-app', project_id: 'proj:app', project_title: 'Demo App', title: 'Worker 1', machine: 'local', status: 'running' }"
+        "];"
+        "const projectMeta = new Map(["
+        "  ['proj:coord', { id: 'proj:coord', title: 'Coordinator', machine: 'local', color: '#eab308', badge: 'CO' }],"
+        "  ['proj:app', { id: 'proj:app', title: 'Demo App', machine: 'local', color: '#3b82f6', badge: 'DA' }]"
+        "]);"
+        "const layout = window.OfficeLayout.computeFloorplanLayout(ctx, rootNodes, agentNodes, projectMeta);"
+        "const coordZone = layout.zones.find(z => z.isCoordinatorZone);"
+        "if (!coordZone || coordZone.badge !== 'CO') throw new Error('Expected coordinator zone badge CO');"
+        "if (!layout.zones.some(z => z.title === 'Demo App')) throw new Error('Missing Demo App zone');"
+        "console.log(JSON.stringify({ zones: layout.zones.length, desks: layout.allDesks.length, badge: coordZone.badge }));"
+    )
+    proc = subprocess.run(
+        [node_bin, "-e", script, str(props_js), str(layout_js)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, f"OfficeLayout runtime failed: {proc.stderr or proc.stdout}"
+    payload = json.loads(proc.stdout.strip())
+    assert payload["zones"] >= 2
+    assert payload["desks"] >= 3
+    assert payload["badge"] == "CO"
+
+

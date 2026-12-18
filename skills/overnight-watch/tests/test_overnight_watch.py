@@ -3831,6 +3831,55 @@ class TestForensicAuditSqliteAndStage7Guards(unittest.TestCase):
         self.assertIn("thermo-nuclear-code-quality-review", text)
         self.assertIn("max_upstream_round_retries = 3", text)
 
+    def test_66_default_proxy_probe_handles_large_json_and_fails_closed(self) -> None:
+        import http.server
+        import threading
+        import t3_watch_ledger as ledger
+
+        padding = "x" * 8192
+        routes = {
+            "/large-signed-out": json.dumps({"pad": padding, "signed_out": True}).encode("utf-8"),
+            "/invalid-json": b'{"status": "ok", "pad": "' + b"a" * 64,
+            "/too-large": json.dumps({"pad": "y" * 1024, "status": "ok"}).encode("utf-8"),
+            "/healthy": json.dumps({"pad": padding, "status": "ok"}).encode("utf-8"),
+        }
+
+        class _Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                body = routes.get(self.path, b"{}" )
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            base = f"http://127.0.0.1:{srv.server_address[1]}"
+            ok, reason = ledger._default_proxy_probe(f"{base}/large-signed-out")
+            self.assertFalse(ok)
+            self.assertEqual(reason, "proxy_sso_reauth_needed")
+
+            ok, reason = ledger._default_proxy_probe(f"{base}/invalid-json")
+            self.assertFalse(ok)
+            self.assertEqual(reason, "proxy_health_invalid_json")
+
+            ok, reason = ledger._default_proxy_probe(f"{base}/too-large", max_bytes=512)
+            self.assertFalse(ok)
+            self.assertEqual(reason, "proxy_health_truncated")
+
+            ok, reason = ledger._default_proxy_probe(f"{base}/healthy")
+            self.assertTrue(ok)
+            self.assertIsNone(reason)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()

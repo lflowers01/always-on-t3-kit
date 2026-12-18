@@ -401,7 +401,7 @@
       const seen = snap.last_seen_at ? ' Last seen ' + formatRelativeTime(snap.last_seen_at) + '.' : '';
       msg = label + ' is currently offline' + detail + '.' + seen;
     } else if (state.machine === 'all' && state.machineMeta.peer && state.machineMeta.peer.online === false) {
-      msg = getMachineLabel('peer') + ' is offline or asleep \u2014 showing live ' + getMachineLabel('local') + ' data.';
+      msg = getMachineLabel('peer') + ' is offline or asleep. Showing live ' + getMachineLabel('local') + ' data.';
       subtle = true;
     }
     if (msg) {
