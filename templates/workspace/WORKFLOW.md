@@ -51,7 +51,7 @@ This document defines the canonical lifecycle for every non-trivial project from
 
 *Applies to every project with a visual interface. Skip only for purely headless/CLI/MCP/backend projects.*
 
-1. Before writing UI components or CSS, load `ponytail-ui` (`~/.agents/skills/ponytail-ui/SKILL.md`) alongside optional `frontend-design` (`~/.agents/skills/frontend-design/SKILL.md`, if installed; see `{{KIT_ROOT}}/skills/OPTIONAL_UPSTREAM.md`) and `impeccable` (if installed; see `{{KIT_ROOT}}/skills/OPTIONAL_UPSTREAM.md`) and create an explicit `DESIGN.md` in the project root.
+1. Before writing UI components or CSS, load `ponytail-ui` (`~/.agents/skills/ponytail-ui/SKILL.md`) and `impeccable` (`~/.agents/skills/impeccable/SKILL.md`) alongside optional `frontend-design` (`~/.agents/skills/frontend-design/SKILL.md`, if installed; see `{{KIT_ROOT}}/skills/OPTIONAL_UPSTREAM.md`) and create an explicit `DESIGN.md` in the project root.
 2. Define the visual system up front:
    - Clean, minimal, professional aesthetic (zero generic AI-slop gradients, neon glow, filler cards, or decorative clutter)
    - Typography scale, color palette with strict restraint, spacing rhythm, and information hierarchy
@@ -103,7 +103,7 @@ Never spend `gemini-4-carbon` review rounds on syntax errors, broken builds, lin
 
 *Applies to every project with a visual interface. Run after Stage 5 passes.*
 
-1. Run `ponytail-ui` + `design-hillclimb` (`~/.agents/skills/design-hillclimb/SKILL.md`) against the running app.
+1. Run `ponytail-ui` + `impeccable` (`~/.agents/skills/impeccable/SKILL.md`) + `design-hillclimb` (`~/.agents/skills/design-hillclimb/SKILL.md`) against the running app.
 2. Capture real Playwright screenshots across **all** viewports:
    - Desktop
    - Tablet

@@ -1,8 +1,8 @@
 # TOOLS.md - Active Skills, MCP Servers & Local CLIs (`{{HOST_NAME}}`)
 
-Canonical skills path: `~/.agents/skills/<name>/SKILL.md` (installed from `{{KIT_ROOT}}/skills/`). Optional upstream skill packs (`pstack` / `principle-*`, `superpowers`, `impeccable`, Anthropic official skills, and `formal-verify`) are listed in `{{KIT_ROOT}}/skills/OPTIONAL_UPSTREAM.md`.
+Canonical skills path: `~/.agents/skills/<name>/SKILL.md` (installed from `{{KIT_ROOT}}/skills/`). Optional upstream skill packs (`pstack` / `principle-*`, `superpowers`, Anthropic official skills, and `formal-verify`) are listed in `{{KIT_ROOT}}/skills/OPTIONAL_UPSTREAM.md`.
 
-## Bundled Core Skills Pack (21)
+## Bundled Core Skills Pack (22)
 
 ### Always-On Orchestration & Multi-Thread Control (8)
 - `zerg` - Parallel multi-worker orchestration, tournaments, and quality waves (`emulated_antigravity`).
@@ -22,10 +22,11 @@ Canonical skills path: `~/.agents/skills/<name>/SKILL.md` (installed from `{{KIT
 - `deslop` - Strip mechanical AI-generated code slop before final review.
 - `unslop` - Cut AI tells from outward-facing prose and docs.
 
-### Minimalism, UI/UX & Media Analysis (5)
+### Minimalism, UI/UX & Media Analysis (6)
 - `ponytail` - YAGNI minimal coding discipline.
 - `ponytail-review` - Diff review focused exclusively on over-engineering.
 - `ponytail-ui` - Minimal UX/UI subtraction floor (`lite`/`full`/`ultra`).
+- `impeccable` - Frontend design, critique, audit, polish, and animation playbooks (pairs with `design-hillclimb`).
 - `design-hillclimb` - Measured multi-viewport UI/UX hillclimb with vision grading.
 - `reel-analyst` - Deterministic short-form video ingestion and 3-mode workflow/project/vault analysis.
 

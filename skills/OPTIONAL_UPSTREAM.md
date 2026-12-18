@@ -1,6 +1,6 @@
 # Optional Upstream Skills
 
-To keep `always-on-t3-kit` lean (21 core skills) and strictly MIT compatible, third-party skill collections and copyleft skills are not vendored in this repository. Install any of the upstream packs below directly into `~/.agents/skills/` if you want them.
+To keep `always-on-t3-kit` lean (22 core skills) and strictly permissively licensed, larger third-party skill collections and copyleft skills are not vendored in this repository. Install any of the upstream packs below directly into `~/.agents/skills/` if you want them.
 
 ## Engineering Principles & Review Packs
 
@@ -14,7 +14,6 @@ To keep `always-on-t3-kit` lean (21 core skills) and strictly MIT compatible, th
 
 | Skill | License | Upstream |
 | --- | --- | --- |
-| `impeccable` | Apache-2.0 | https://github.com/pbakaus/impeccable |
 | `frontend-design` | Apache-2.0 | https://github.com/anthropics/skills |
 
 ## Anthropic Official Skills (Documents & API)

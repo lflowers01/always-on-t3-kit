@@ -9,10 +9,10 @@ The loop: **fixed screens → judge scores → fix the worst, most common proble
 
 Helpers live next to this file: `grade.mjs` (the judge), `rubric.md` (its system prompt), `compare.mjs` (round tables and noise), `sheet.mjs` (a contact sheet of the screens). Run them with `node <this-folder>/<script>`.
 
-## Optional: impeccable
+## Bundled companion: impeccable
 
-This skill pairs well with the **impeccable** skill (`pbakaus/impeccable`, optional; see `../OPTIONAL_UPSTREAM.md`), which provides design-fix playbooks while this skill measures.
-- Check for it in `<this-folder>/../impeccable`, `~/.agents/skills/impeccable`, `~/.gemini/config/skills/impeccable`, the project's `.claude/skills/impeccable`, `~/.claude/skills/impeccable`, or `~/.codex/skills/impeccable`. If installed, ensure `.impeccable/config.json` in the project root has `"telemetry": false` (merging into any existing keys rather than overwriting them). If not installed, either install it (`npx skills add pbakaus/impeccable` or see `../OPTIONAL_UPSTREAM.md`) or apply the rubric fixes directly without it.
+This skill pairs directly with the bundled **impeccable** skill (`pbakaus/impeccable`, included next door at `<this-folder>/../impeccable`), which provides the design-fix playbooks while this skill measures.
+- Check for it in `<this-folder>/../impeccable`, `~/.agents/skills/impeccable`, `~/.gemini/config/skills/impeccable`, the project's `.claude/skills/impeccable`, `~/.claude/skills/impeccable`, or `~/.codex/skills/impeccable`. Ensure `.impeccable/config.json` in the project root has `"telemetry": false` (merging into any existing keys rather than overwriting them). If unavailable in a standalone install, install it (`npx skills add pbakaus/impeccable`) or apply the rubric fixes directly.
 - During set-up, run `<impeccable-dir>/scripts/impeccable context` (`impeccable.cmd` on Windows PowerShell/CMD) so its commands know the brand (`PRODUCT.md`/`DESIGN.md`). Reuse what the codebase already says; ask the user only for what's missing.
 - Each round, map the most common failed checks to impeccable commands and follow that reference file:
   - c_no_slop, c_platform → `polish` (plus the platform reference: `android.md`, `ios.md`, or `adapt.md` / `operate.md` for web)
